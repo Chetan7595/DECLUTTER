@@ -1,0 +1,129 @@
+import { useEffect, useState } from "react";
+import { Copy, FileClock, History as HistoryIcon, LayoutDashboard, Map, Monitor, Moon, Sparkles, Sun } from "lucide-react";
+import Home from "./pages/Home";
+import SpaceMap from "./pages/SpaceMap";
+import Cleanup from "./pages/Cleanup";
+import Files from "./pages/Files";
+import Duplicates from "./pages/Duplicates";
+import History from "./pages/History";
+import { useStore } from "./store";
+import { isDesktop } from "./api";
+
+export type Page = "home" | "map" | "cleanup" | "files" | "dupes" | "history";
+
+const NAV: { id: Page; label: string; icon: typeof Map }[] = [
+  { id: "home", label: "Home", icon: LayoutDashboard },
+  { id: "map", label: "Space map", icon: Map },
+  { id: "cleanup", label: "Junk cleanup", icon: Sparkles },
+  { id: "files", label: "Large & unused files", icon: FileClock },
+  { id: "dupes", label: "Duplicates", icon: Copy },
+  { id: "history", label: "History", icon: HistoryIcon },
+];
+
+type Theme = "system" | "light" | "dark";
+
+function useTheme() {
+  const [theme, setTheme] = useState<Theme>(() => {
+    try {
+      return (localStorage.getItem("theme") as Theme) || "system";
+    } catch {
+      return "system";
+    }
+  });
+  useEffect(() => {
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const apply = () => document.documentElement.classList.toggle("dark", theme === "dark" || (theme === "system" && mq.matches));
+    apply();
+    mq.addEventListener("change", apply);
+    try {
+      localStorage.setItem("theme", theme);
+    } catch {
+      /* storage unavailable */
+    }
+    return () => mq.removeEventListener("change", apply);
+  }, [theme]);
+  return [theme, setTheme] as const;
+}
+
+export default function App() {
+  const [page, setPage] = useState<Page>("home");
+  const [theme, setTheme] = useTheme();
+  const { scanning, progress } = useStore();
+
+  return (
+    <div className="h-full flex">
+      <aside className="w-[250px] shrink-0 bg-panel border-r border-line flex flex-col p-3">
+        <div className="flex items-center gap-2.5 px-3 pt-3 pb-6">
+          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#3b82f6] to-[#06b6d4] grid place-items-center shadow-md">
+            <Sparkles size={18} className="text-white" />
+          </div>
+          <div>
+            <div className="font-semibold leading-tight">Declutter</div>
+            <div className="text-xs text-muted">Keep your PC light</div>
+          </div>
+        </div>
+        <nav className="flex flex-col gap-0.5">
+          {NAV.map(({ id, label, icon: Icon }) => {
+            const active = page === id;
+            return (
+              <button
+                key={id}
+                onClick={() => setPage(id)}
+                className={`relative flex items-center gap-3 h-10 px-3 rounded-lg text-left transition ${
+                  active ? "bg-card shadow-sm font-medium" : "text-muted hover:bg-card/60 hover:text-ink"
+                }`}
+              >
+                {active && <span className="absolute left-0 top-2.5 bottom-2.5 w-[3px] rounded-full bg-accent" />}
+                <Icon size={18} className={active ? "text-accent" : ""} />
+                {label}
+              </button>
+            );
+          })}
+        </nav>
+
+        {scanning && (
+          <button onClick={() => setPage("home")} className="mt-4 mx-1 p-3 rounded-xl bg-accent/10 text-left">
+            <div className="text-xs font-medium text-accent">Scanning…</div>
+            <div className="text-xs text-muted mt-0.5">{(progress?.files ?? 0).toLocaleString()} files so far</div>
+            <div className="h-1 rounded-full bg-accent/20 mt-2 indeterminate" />
+          </button>
+        )}
+
+        <div className="mt-auto">
+          {!isDesktop && (
+            <div className="mx-1 mb-3 p-3 rounded-xl border border-warn/40 text-xs text-muted">
+              Browser preview with demo data. The desktop app scans your real files.
+            </div>
+          )}
+          <div className="flex p-1 rounded-lg bg-card border border-line mx-1">
+            {([
+              ["system", Monitor],
+              ["light", Sun],
+              ["dark", Moon],
+            ] as const).map(([t, Icon]) => (
+              <button
+                key={t}
+                title={`${t[0].toUpperCase()}${t.slice(1)} theme`}
+                onClick={() => setTheme(t)}
+                className={`flex-1 h-7 rounded-md grid place-items-center transition ${theme === t ? "bg-accent/15 text-accent" : "text-muted hover:text-ink"}`}
+              >
+                <Icon size={15} />
+              </button>
+            ))}
+          </div>
+        </div>
+      </aside>
+
+      <main className="flex-1 overflow-y-auto">
+        <div className="max-w-[1100px] mx-auto px-8 py-8" key={page}>
+          {page === "home" && <Home go={setPage} />}
+          {page === "map" && <SpaceMap go={setPage} />}
+          {page === "cleanup" && <Cleanup />}
+          {page === "files" && <Files go={setPage} />}
+          {page === "dupes" && <Duplicates go={setPage} />}
+          {page === "history" && <History />}
+        </div>
+      </main>
+    </div>
+  );
+}

@@ -1,0 +1,132 @@
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { mockCall, mockOn } from "./mock";
+
+export interface Drive {
+  name: string;
+  mount: string;
+  total: number;
+  free: number;
+  fileSystem: string;
+  removable: boolean;
+}
+
+export interface CategoryStat {
+  id: number;
+  name: string;
+  size: number;
+  files: number;
+}
+
+export interface ScanSummary {
+  root: string;
+  totalSize: number;
+  totalFiles: number;
+  totalDirs: number;
+  skippedDirs: number;
+  durationMs: number;
+  finishedAt: number;
+  categories: CategoryStat[];
+  candidateFiles: number;
+  unused6mSize: number;
+  unused6mFiles: number;
+  cancelled: boolean;
+}
+
+export interface ScanProgress {
+  files: number;
+  bytes: number;
+  dirs: number;
+  current: string;
+}
+
+export interface FileItem {
+  path: string;
+  name: string;
+  folder: string;
+  size: number;
+  modified: number;
+  accessed: number;
+  lastUsed: number;
+  category: number;
+}
+
+export interface FolderEntry {
+  name: string;
+  path: string;
+  size: number;
+  files: number;
+  isDir: boolean;
+}
+
+export interface FolderView {
+  path: string;
+  name: string;
+  size: number;
+  files: number;
+  parent: string | null;
+  entries: FolderEntry[];
+}
+
+export interface JunkCategory {
+  id: string;
+  name: string;
+  description: string;
+  size: number;
+  files: number;
+  recycle: boolean;
+  needsAdmin: boolean;
+  recommended: boolean;
+}
+
+export interface CleanResult {
+  removed: number;
+  failed: number;
+  freed: number;
+}
+
+export interface HistoryEntry {
+  time: number;
+  action: string;
+  files: number;
+  bytes: number;
+  failed: number;
+  toRecycleBin: boolean;
+}
+
+export interface FileQuery {
+  minSize: number;
+  unusedDays?: number | null;
+  category?: number | null;
+  search?: string | null;
+  limit: number;
+}
+
+/** True inside the desktop app; false in a plain browser, where demo data is used. */
+export const isDesktop = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+
+function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+  return isDesktop ? invoke<T>(cmd, args) : (mockCall(cmd, args) as Promise<T>);
+}
+
+export function on<T>(event: string, cb: (payload: T) => void): Promise<() => void> {
+  return isDesktop ? listen<T>(event, (e) => cb(e.payload)) : mockOn(event, cb as (p: unknown) => void);
+}
+
+export const api = {
+  drives: () => call<Drive[]>("get_drives"),
+  startScan: (root: string) => call<void>("start_scan", { root }),
+  cancel: () => call<void>("cancel_task"),
+  summary: () => call<ScanSummary | null>("get_summary"),
+  folder: (path?: string) => call<FolderView>("get_folder", { path: path ?? null }),
+  files: (query: FileQuery) => call<FileItem[]>("query_files", { query }),
+  duplicates: () => call<FileItem[][]>("find_duplicates"),
+  junk: () => call<JunkCategory[]>("scan_junk"),
+  cleanJunk: (ids: string[]) => call<CleanResult>("clean_junk", { ids }),
+  recycle: (paths: string[], action: string) => call<CleanResult>("recycle_files", { paths, action }),
+  recycleBin: () => call<{ size: number; items: number }>("recycle_bin_info"),
+  emptyRecycleBin: () => call<void>("empty_recycle_bin"),
+  showInExplorer: (path: string) => call<void>("show_in_explorer", { path }),
+  openRecycleBin: () => call<void>("open_recycle_bin"),
+  history: () => call<HistoryEntry[]>("get_history"),
+};

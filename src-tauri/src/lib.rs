@@ -1,0 +1,464 @@
+mod duplicates;
+mod junk;
+mod safety;
+mod scanner;
+
+use junk::CleanResult;
+use scanner::{now_secs, ScanData, ScanSummary};
+use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use tauri::{AppHandle, Emitter, Manager, State};
+
+#[derive(Default)]
+struct AppState {
+    scan: Mutex<Option<ScanData>>,
+    busy: AtomicBool,
+    cancel: Arc<AtomicBool>,
+}
+
+// ---------- shared shapes sent to the UI ----------
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Drive {
+    name: String,
+    mount: String,
+    total: u64,
+    free: u64,
+    file_system: String,
+    removable: bool,
+}
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct FileItem {
+    path: String,
+    name: String,
+    folder: String,
+    size: u64,
+    modified: i64,
+    accessed: i64,
+    last_used: i64,
+    category: u8,
+}
+
+impl From<&scanner::FileRec> for FileItem {
+    fn from(f: &scanner::FileRec) -> Self {
+        let p = Path::new(&f.path);
+        FileItem {
+            path: f.path.clone(),
+            name: p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(),
+            folder: p.parent().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(),
+            size: f.size,
+            modified: f.modified,
+            accessed: f.accessed,
+            last_used: f.modified.max(f.accessed),
+            category: f.category,
+        }
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FolderEntry {
+    name: String,
+    path: String,
+    size: u64,
+    files: u64,
+    is_dir: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FolderView {
+    path: String,
+    name: String,
+    size: u64,
+    files: u64,
+    parent: Option<String>,
+    entries: Vec<FolderEntry>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct FileQuery {
+    min_size: u64,
+    unused_days: Option<i64>,
+    category: Option<u8>,
+    search: Option<String>,
+    limit: usize,
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct HistoryEntry {
+    time: i64,
+    action: String,
+    files: u64,
+    bytes: u64,
+    failed: u64,
+    to_recycle_bin: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RecycleBinInfo {
+    size: u64,
+    items: u64,
+}
+
+// ---------- drives & scanning ----------
+
+#[tauri::command]
+fn get_drives() -> Vec<Drive> {
+    let disks = sysinfo::Disks::new_with_refreshed_list();
+    disks
+        .list()
+        .iter()
+        .map(|d| Drive {
+            name: d.name().to_string_lossy().to_string(),
+            mount: d.mount_point().to_string_lossy().to_string(),
+            total: d.total_space(),
+            free: d.available_space(),
+            file_system: d.file_system().to_string_lossy().to_string(),
+            removable: d.is_removable(),
+        })
+        .collect()
+}
+
+#[tauri::command]
+fn start_scan(app: AppHandle, state: State<AppState>, root: String) -> Result<(), String> {
+    if state.busy.swap(true, Ordering::SeqCst) {
+        return Err("Another scan is already running.".into());
+    }
+    state.cancel.store(false, Ordering::SeqCst);
+    let cancel = state.cancel.clone();
+    std::thread::spawn(move || {
+        let data = scanner::scan(Path::new(&root), &cancel, |p| {
+            let _ = app.emit("scan-progress", p);
+        });
+        let summary = data.summary.clone();
+        let st = app.state::<AppState>();
+        *st.scan.lock().unwrap() = Some(data);
+        st.busy.store(false, Ordering::SeqCst);
+        let _ = app.emit("scan-complete", summary);
+    });
+    Ok(())
+}
+
+#[tauri::command]
+fn cancel_task(state: State<AppState>) {
+    state.cancel.store(true, Ordering::SeqCst);
+}
+
+#[tauri::command]
+fn get_summary(state: State<AppState>) -> Option<ScanSummary> {
+    state.scan.lock().unwrap().as_ref().map(|d| d.summary.clone())
+}
+
+#[tauri::command]
+fn get_folder(state: State<AppState>, path: Option<String>) -> Result<FolderView, String> {
+    let guard = state.scan.lock().unwrap();
+    let data = guard.as_ref().ok_or("No scan yet")?;
+    let idx = match &path {
+        Some(p) => *data.dir_index.get(&scanner::key(p)).ok_or("Folder not in the last scan")?,
+        None => 0,
+    };
+    let d = &data.dirs[idx];
+    let mut entries: Vec<FolderEntry> = d
+        .children
+        .iter()
+        .map(|&c| {
+            let cd = &data.dirs[c];
+            FolderEntry {
+                name: Path::new(&cd.path)
+                    .file_name()
+                    .map(|n| n.to_string_lossy().to_string())
+                    .unwrap_or_else(|| cd.path.clone()),
+                path: cd.path.clone(),
+                size: cd.total_size,
+                files: cd.total_files,
+                is_dir: true,
+            }
+        })
+        .filter(|e| e.size > 0)
+        .collect();
+    if d.own_size > 0 {
+        entries.push(FolderEntry {
+            name: "Files in this folder".into(),
+            path: d.path.clone(),
+            size: d.own_size,
+            files: d.own_files,
+            is_dir: false,
+        });
+    }
+    entries.sort_by(|a, b| b.size.cmp(&a.size));
+    Ok(FolderView {
+        path: d.path.clone(),
+        name: Path::new(&d.path)
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_else(|| d.path.clone()),
+        size: d.total_size,
+        files: d.total_files,
+        parent: d.parent.map(|p| data.dirs[p].path.clone()),
+        entries,
+    })
+}
+
+#[tauri::command]
+fn query_files(state: State<AppState>, query: FileQuery) -> Result<Vec<FileItem>, String> {
+    let guard = state.scan.lock().unwrap();
+    let data = guard.as_ref().ok_or("No scan yet")?;
+    let cutoff = query.unused_days.map(|d| now_secs() - d * 86_400);
+    let search = query.search.as_ref().map(|s| s.to_lowercase()).filter(|s| !s.is_empty());
+    Ok(data
+        .files
+        .iter()
+        .filter(|f| f.size >= query.min_size)
+        .filter(|f| cutoff.map_or(true, |c| f.modified.max(f.accessed) < c))
+        .filter(|f| query.category.map_or(true, |c| f.category == c))
+        .filter(|f| search.as_ref().map_or(true, |s| f.path.to_lowercase().contains(s)))
+        .take(query.limit)
+        .map(FileItem::from)
+        .collect())
+}
+
+#[tauri::command]
+async fn find_duplicates(app: AppHandle) -> Result<Vec<Vec<FileItem>>, String> {
+    let st = app.state::<AppState>();
+    let files = {
+        let guard = st.scan.lock().unwrap();
+        guard.as_ref().ok_or("Run a scan first")?.files.clone()
+    };
+    if st.busy.swap(true, Ordering::SeqCst) {
+        return Err("Another task is running.".into());
+    }
+    st.cancel.store(false, Ordering::SeqCst);
+    let cancel = st.cancel.clone();
+    let app2 = app.clone();
+    let groups = tauri::async_runtime::spawn_blocking(move || {
+        duplicates::find(&files, &cancel, |done, total| {
+            let _ = app2.emit("dup-progress", (done, total));
+        })
+    })
+    .await
+    .map_err(|e| e.to_string());
+    st.busy.store(false, Ordering::SeqCst);
+    Ok(groups?
+        .iter()
+        .map(|g| g.iter().map(FileItem::from).collect())
+        .collect())
+}
+
+// ---------- cleaning ----------
+
+#[tauri::command]
+async fn scan_junk() -> Vec<junk::JunkCategory> {
+    tauri::async_runtime::spawn_blocking(junk::scan_all).await.unwrap_or_default()
+}
+
+#[tauri::command]
+async fn clean_junk(app: AppHandle, ids: Vec<String>) -> Result<CleanResult, String> {
+    let ids2 = ids.clone();
+    let r = tauri::async_runtime::spawn_blocking(move || junk::clean(&ids2))
+        .await
+        .map_err(|e| e.to_string())?;
+    log_history(&app, &format!("Junk cleanup ({})", ids.join(", ")), &r, false);
+    Ok(r)
+}
+
+#[tauri::command]
+async fn recycle_files(app: AppHandle, paths: Vec<String>, action: String) -> Result<CleanResult, String> {
+    let mut ok: Vec<(PathBuf, u64)> = vec![];
+    let mut refused = 0u64;
+    for p in &paths {
+        let pb = PathBuf::from(p);
+        match safety::check_user_file(&pb) {
+            Ok(meta) => ok.push((pb, meta.len())),
+            Err(_) => refused += 1,
+        }
+    }
+    let mut r = tauri::async_runtime::spawn_blocking(move || junk::recycle(&ok))
+        .await
+        .map_err(|e| e.to_string())?;
+    r.failed += refused;
+    if let Some(data) = app.state::<AppState>().scan.lock().unwrap().as_mut() {
+        data.forget_files(&r.removed_paths);
+    }
+    log_history(&app, &action, &r, true);
+    Ok(r)
+}
+
+#[tauri::command]
+fn recycle_bin_info() -> RecycleBinInfo {
+    #[cfg(windows)]
+    unsafe {
+        use windows_sys::Win32::UI::Shell::{SHQueryRecycleBinW, SHQUERYRBINFO};
+        let mut info: SHQUERYRBINFO = std::mem::zeroed();
+        info.cbSize = std::mem::size_of::<SHQUERYRBINFO>() as u32;
+        if SHQueryRecycleBinW(std::ptr::null(), &mut info) == 0 {
+            return RecycleBinInfo { size: info.i64Size as u64, items: info.i64NumItems as u64 };
+        }
+    }
+    RecycleBinInfo { size: 0, items: 0 }
+}
+
+#[tauri::command]
+fn empty_recycle_bin(app: AppHandle) -> Result<(), String> {
+    let before = recycle_bin_info();
+    #[cfg(windows)]
+    unsafe {
+        use windows_sys::Win32::UI::Shell::SHEmptyRecycleBinW;
+        // No confirmation dialog (the app asked already), no progress UI, no sound.
+        let hr = SHEmptyRecycleBinW(std::ptr::null_mut(), std::ptr::null(), 0x1 | 0x2 | 0x4);
+        if hr != 0 && before.items > 0 {
+            return Err(format!("Windows could not empty the Recycle Bin (code {hr:#x})."));
+        }
+    }
+    let r = CleanResult { removed: before.items, failed: 0, freed: before.size, removed_paths: vec![] };
+    log_history(&app, "Emptied the Recycle Bin", &r, false);
+    Ok(())
+}
+
+// ---------- explorer helpers ----------
+
+#[tauri::command]
+fn show_in_explorer(path: String) -> Result<(), String> {
+    let p = PathBuf::from(&path);
+    let mut cmd = std::process::Command::new("explorer");
+    if p.is_file() {
+        cmd.arg(format!("/select,{}", path));
+    } else {
+        cmd.arg(&path);
+    }
+    cmd.spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn open_recycle_bin() -> Result<(), String> {
+    std::process::Command::new("explorer")
+        .arg("shell:RecycleBinFolder")
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+// ---------- history ----------
+
+fn history_path(app: &AppHandle) -> Option<PathBuf> {
+    let dir = app.path().app_data_dir().ok()?;
+    std::fs::create_dir_all(&dir).ok()?;
+    Some(dir.join("history.json"))
+}
+
+fn read_history(app: &AppHandle) -> Vec<HistoryEntry> {
+    history_path(app)
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+
+fn log_history(app: &AppHandle, action: &str, r: &CleanResult, to_recycle_bin: bool) {
+    if r.removed == 0 && r.failed == 0 {
+        return;
+    }
+    let mut h = read_history(app);
+    h.insert(
+        0,
+        HistoryEntry {
+            time: now_secs(),
+            action: action.into(),
+            files: r.removed,
+            bytes: r.freed,
+            failed: r.failed,
+            to_recycle_bin,
+        },
+    );
+    h.truncate(500);
+    if let (Some(p), Ok(s)) = (history_path(app), serde_json::to_string_pretty(&h)) {
+        let _ = std::fs::write(p, s);
+    }
+}
+
+#[tauri::command]
+fn get_history(app: AppHandle) -> Vec<HistoryEntry> {
+    read_history(&app)
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .manage(AppState::default())
+        .invoke_handler(tauri::generate_handler![
+            get_drives,
+            start_scan,
+            cancel_task,
+            get_summary,
+            get_folder,
+            query_files,
+            find_duplicates,
+            scan_junk,
+            clean_junk,
+            recycle_files,
+            recycle_bin_info,
+            empty_recycle_bin,
+            show_in_explorer,
+            open_recycle_bin,
+            get_history,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running Declutter");
+}
+
+#[cfg(test)]
+mod live_tests {
+    //! Read-only checks against this machine's real folders. Nothing is deleted.
+    use super::*;
+
+    #[test]
+    #[ignore = "slow: scans real folders; run with cargo test -- --ignored"]
+    fn scan_home_folder_read_only() {
+        let home = dirs::home_dir().unwrap();
+        let cancel = AtomicBool::new(false);
+        let data = scanner::scan(&home, &cancel, |_| {});
+        let s = &data.summary;
+        println!("scanned {} files, {} dirs, {} MB in {} ms, skipped {} dirs",
+            s.total_files, s.total_dirs, s.total_size / 1_048_576, s.duration_ms, s.skipped_dirs);
+        println!("candidates >=1MB: {}, unused 6m: {} files / {} MB",
+            s.candidate_files, s.unused_6m_files, s.unused_6m_size / 1_048_576);
+        for c in &s.categories {
+            println!("  {:<28} {:>8} MB {:>8} files", c.name, c.size / 1_048_576, c.files);
+        }
+        // Folder totals must add up to the root total.
+        assert_eq!(data.dirs[0].total_size, s.total_size);
+        // No protected or AppData file may ever be offered.
+        assert!(data.files.iter().all(|f| !safety::is_protected(std::path::Path::new(&f.path))));
+        for f in data.files.iter().take(5) {
+            println!("  big: {} MB  {}", f.size / 1_048_576, f.path);
+        }
+    }
+
+    #[test]
+    #[ignore = "slow: scans real folders; run with cargo test -- --ignored"]
+    fn junk_scan_read_only() {
+        for j in junk::scan_all() {
+            println!("  {:<30} {:>8} MB {:>7} files", j.name, j.size / 1_048_576, j.files);
+        }
+    }
+
+    #[test]
+    #[ignore = "slow: scans real folders; run with cargo test -- --ignored"]
+    fn duplicates_on_downloads_read_only() {
+        let Some(dl) = dirs::download_dir() else { return };
+        let cancel = AtomicBool::new(false);
+        let data = scanner::scan(&dl, &cancel, |_| {});
+        let groups = duplicates::find(&data.files, &cancel, |_, _| {});
+        println!("duplicate groups in Downloads: {}", groups.len());
+        for g in groups.iter().take(3) {
+            println!("  {} copies x {} MB: {}", g.len(), g[0].size / 1_048_576, g[0].path);
+        }
+    }
+}

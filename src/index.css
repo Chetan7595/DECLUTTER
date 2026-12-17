@@ -1,0 +1,100 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg: 241 243 247;
+  --panel: 248 249 251;
+  --card: 255 255 255;
+  --line: 226 229 236;
+  --ink: 22 25 33;
+  --muted: 98 105 122;
+  --accent: 0 103 192;
+  --good: 16 137 62;
+  --warn: 196 120 0;
+  --bad: 196 43 28;
+  color-scheme: light;
+}
+
+.dark {
+  --bg: 20 21 26;
+  --panel: 26 28 34;
+  --card: 33 35 43;
+  --line: 50 53 64;
+  --ink: 236 238 243;
+  --muted: 150 156 172;
+  --accent: 96 170 255;
+  --good: 108 203 95;
+  --warn: 252 190 80;
+  --bad: 255 120 110;
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  @apply bg-bg text-ink font-sans antialiased;
+  font-size: 14px;
+  user-select: none;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: rgb(var(--muted) / 0.35);
+  border-radius: 999px;
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+@layer components {
+  .card {
+    @apply bg-card border border-line rounded-2xl shadow-[0_1px_2px_rgb(0_0_0/0.04)];
+  }
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 h-9 px-4 rounded-lg text-sm font-medium transition
+      disabled:opacity-50 disabled:cursor-not-allowed active:scale-[.98];
+  }
+  .btn-primary {
+    @apply btn bg-accent text-white hover:brightness-110 dark:text-[rgb(10_20_35)];
+  }
+  .btn-ghost {
+    @apply btn border border-line bg-card hover:bg-panel;
+  }
+  .btn-danger {
+    @apply btn bg-bad text-white hover:brightness-110 dark:text-[rgb(35_10_10)];
+  }
+  .chip {
+    @apply inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium;
+  }
+  .input {
+    @apply h-9 px-3 rounded-lg border border-line bg-card text-sm outline-none focus:ring-2 focus:ring-accent/40;
+  }
+}
+
+.indeterminate {
+  position: relative;
+  overflow: hidden;
+}
+.indeterminate::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 40%;
+  background: rgb(var(--accent));
+  border-radius: 999px;
+  animation: slide 1.2s ease-in-out infinite;
+}
+@keyframes slide {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(260%); }
+}

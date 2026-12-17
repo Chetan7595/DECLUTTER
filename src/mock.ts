@@ -1,0 +1,194 @@
+// Demo data so the interface can be previewed in a normal browser.
+// The desktop app never uses this file's data: it talks to the Rust backend.
+
+const GB = 1024 ** 3;
+const MB = 1024 ** 2;
+const now = Math.floor(Date.now() / 1000);
+const day = 86400;
+
+const listeners: Record<string, ((p: unknown) => void)[]> = {};
+function emit(event: string, payload: unknown) {
+  (listeners[event] || []).forEach((cb) => cb(payload));
+}
+export function mockOn(event: string, cb: (p: unknown) => void): Promise<() => void> {
+  (listeners[event] ||= []).push(cb);
+  return Promise.resolve(() => {
+    listeners[event] = listeners[event].filter((c) => c !== cb);
+  });
+}
+
+const tree: Record<string, { size: number; files: number; children: string[]; own?: number }> = {
+  "C:\\": { size: 0, files: 0, children: ["C:\\Users", "C:\\Windows", "C:\\Program Files", "C:\\Program Files (x86)", "C:\\ProgramData"], own: 6.2 * GB },
+  "C:\\Users": { size: 0, files: 0, children: ["C:\\Users\\me"] },
+  "C:\\Users\\me": { size: 0, files: 0, children: ["C:\\Users\\me\\Videos", "C:\\Users\\me\\Downloads", "C:\\Users\\me\\Pictures", "C:\\Users\\me\\Documents", "C:\\Users\\me\\AppData", "C:\\Users\\me\\Music"] },
+  "C:\\Users\\me\\Videos": { size: 41 * GB, files: 212, children: [] },
+  "C:\\Users\\me\\Downloads": { size: 23 * GB, files: 1840, children: [] },
+  "C:\\Users\\me\\Pictures": { size: 18 * GB, files: 9231, children: [] },
+  "C:\\Users\\me\\Documents": { size: 9.4 * GB, files: 5122, children: [] },
+  "C:\\Users\\me\\AppData": { size: 27 * GB, files: 88120, children: [] },
+  "C:\\Users\\me\\Music": { size: 4.1 * GB, files: 812, children: [] },
+  "C:\\Windows": { size: 31 * GB, files: 210331, children: [] },
+  "C:\\Program Files": { size: 22 * GB, files: 61200, children: [] },
+  "C:\\Program Files (x86)": { size: 8.7 * GB, files: 24100, children: [] },
+  "C:\\ProgramData": { size: 5.3 * GB, files: 15400, children: [] },
+};
+function total(p: string): { size: number; files: number } {
+  const n = tree[p];
+  let size = n.children.length ? 0 : n.size;
+  let files = n.children.length ? 0 : n.files;
+  size += n.own || 0;
+  for (const c of n.children) {
+    const t = total(c);
+    size += t.size;
+    files += t.files;
+  }
+  return { size, files };
+}
+
+const names = [
+  ["Holiday 2022 full.mp4", "C:\\Users\\me\\Videos", 0, 6.8 * GB, 610],
+  ["Screen recording 03.mkv", "C:\\Users\\me\\Videos", 0, 3.1 * GB, 420],
+  ["Windows11_23H2.iso", "C:\\Users\\me\\Downloads", 4, 5.9 * GB, 400],
+  ["ubuntu-22.04-desktop.iso", "C:\\Users\\me\\Downloads", 4, 4.7 * GB, 700],
+  ["Project backup.zip", "C:\\Users\\me\\Documents", 4, 2.2 * GB, 260],
+  ["Wedding raw footage.mov", "C:\\Users\\me\\Videos", 0, 9.4 * GB, 900],
+  ["AndroidStudio-setup.exe", "C:\\Users\\me\\Downloads", 5, 1.1 * GB, 300],
+  ["Photos export.zip", "C:\\Users\\me\\Pictures", 4, 1.6 * GB, 120],
+  ["Lecture 12.mp4", "C:\\Users\\me\\Videos", 0, 880 * MB, 230],
+  ["Thesis final v7.docx", "C:\\Users\\me\\Documents", 3, 48 * MB, 15],
+  ["IMG_4471.HEIC", "C:\\Users\\me\\Pictures", 1, 4.2 * MB, 820],
+  ["Album - live.flac", "C:\\Users\\me\\Music", 2, 410 * MB, 1100],
+  ["node-v18-x64.msi", "C:\\Users\\me\\Downloads", 5, 31 * MB, 500],
+  ["Tax return 2023.pdf", "C:\\Users\\me\\Documents", 3, 3.2 * MB, 380],
+  ["vs_buildtools.exe", "C:\\Users\\me\\Downloads", 5, 4.1 * MB, 2],
+] as const;
+const files = names.map(([name, folder, category, size, age]) => ({
+  path: `${folder}\\${name}`,
+  name,
+  folder,
+  size,
+  category,
+  modified: now - age * day,
+  accessed: now - age * day,
+  lastUsed: now - age * day,
+}));
+
+let scanned = false;
+const history = [
+  { time: now - 3 * day, action: "Junk cleanup (user-temp, browser-cache)", files: 4120, bytes: 2.3 * GB, failed: 12, toRecycleBin: false },
+  { time: now - 9 * day, action: "Unused files", files: 6, bytes: 11.2 * GB, failed: 0, toRecycleBin: true },
+];
+
+function summary() {
+  const t = total("C:\\");
+  return {
+    root: "C:\\",
+    totalSize: t.size,
+    totalFiles: t.files,
+    totalDirs: 48211,
+    skippedDirs: 14,
+    durationMs: 8400,
+    finishedAt: now,
+    categories: [
+      [0, "Videos", 44 * GB, 380],
+      [1, "Pictures", 17 * GB, 9800],
+      [2, "Music", 4 * GB, 830],
+      [3, "Documents", 6.1 * GB, 5400],
+      [4, "Archives & disk images", 19 * GB, 310],
+      [5, "Installers & apps", 7.5 * GB, 920],
+      [6, "Code & developer files", 9.2 * GB, 120000],
+      [7, "Windows & programs", 67 * GB, 311000],
+      [8, "Other", 31 * GB, 40000],
+    ].map(([id, name, size, files]) => ({ id, name, size, files })),
+    candidateFiles: files.length,
+    unused6mSize: files.filter((f) => f.lastUsed < now - 182 * day).reduce((a, f) => a + f.size, 0),
+    unused6mFiles: files.filter((f) => f.lastUsed < now - 182 * day).length,
+    cancelled: false,
+  };
+}
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export async function mockCall(cmd: string, args: any = {}): Promise<unknown> {
+  await wait(120);
+  switch (cmd) {
+    case "get_drives":
+      return [
+        { name: "Windows", mount: "C:\\", total: 476 * GB, free: 61 * GB, fileSystem: "NTFS", removable: false },
+        { name: "Data", mount: "D:\\", total: 931 * GB, free: 402 * GB, fileSystem: "NTFS", removable: false },
+      ];
+    case "start_scan": {
+      (async () => {
+        const steps = 24;
+        for (let i = 1; i <= steps; i++) {
+          await wait(110);
+          emit("scan-progress", {
+            files: i * 21000,
+            bytes: i * 8.1 * GB,
+            dirs: i * 2000,
+            current: ["C:\\Users\\me\\AppData\\Local\\Packages", "C:\\Windows\\WinSxS\\amd64_microsoft", "C:\\Users\\me\\Pictures\\2023\\Trip"][i % 3],
+          });
+        }
+        scanned = true;
+        emit("scan-complete", summary());
+      })();
+      return;
+    }
+    case "get_summary":
+      return scanned ? summary() : null;
+    case "get_folder": {
+      const p = args.path || "C:\\";
+      const n = tree[p] || { size: 0, files: 0, children: [] };
+      const t = tree[p] ? total(p) : { size: 0, files: 0 };
+      const entries = n.children.map((c) => ({ name: c.split("\\").pop(), path: c, ...total(c), isDir: true }));
+      if (n.own) entries.push({ name: "Files in this folder", path: p, size: n.own, files: 4, isDir: false });
+      entries.sort((a, b) => b.size - a.size);
+      const parent = p === "C:\\" ? null : p.substring(0, p.lastIndexOf("\\")) || "C:\\";
+      return { path: p, name: p.split("\\").pop() || p, size: t.size, files: t.files, parent: parent === "C:" ? "C:\\" : parent, entries };
+    }
+    case "query_files": {
+      const q = args.query;
+      return files
+        .filter((f) => f.size >= q.minSize)
+        .filter((f) => !q.unusedDays || f.lastUsed < now - q.unusedDays * day)
+        .filter((f) => q.category == null || f.category === q.category)
+        .filter((f) => !q.search || f.path.toLowerCase().includes(q.search.toLowerCase()))
+        .sort((a, b) => b.size - a.size);
+    }
+    case "find_duplicates": {
+      for (let i = 1; i <= 10; i++) {
+        await wait(90);
+        emit("dup-progress", [i, 10]);
+      }
+      const mk = (path: string, size: number, age: number, category: number) => ({
+        path, name: path.split("\\").pop(), folder: path.substring(0, path.lastIndexOf("\\")),
+        size, category, modified: now - age * day, accessed: now - age * day, lastUsed: now - age * day,
+      });
+      return [
+        [mk("C:\\Users\\me\\Videos\\Wedding raw footage.mov", 9.4 * GB, 900, 0), mk("C:\\Users\\me\\Downloads\\Wedding raw footage (1).mov", 9.4 * GB, 600, 0)],
+        [mk("C:\\Users\\me\\Downloads\\Windows11_23H2.iso", 5.9 * GB, 400, 4), mk("C:\\Users\\me\\Documents\\ISO\\Windows11_23H2.iso", 5.9 * GB, 390, 4)],
+        [mk("C:\\Users\\me\\Pictures\\Photos export.zip", 1.6 * GB, 120, 4), mk("C:\\Users\\me\\Downloads\\Photos export.zip", 1.6 * GB, 118, 4), mk("C:\\Users\\me\\Desktop\\Photos export - Copy.zip", 1.6 * GB, 100, 4)],
+      ];
+    }
+    case "scan_junk":
+      await wait(500);
+      return [
+        { id: "user-temp", name: "Temporary files", description: "Leftovers that apps put in your Temp folder. Files used in the last 24 hours are kept.", size: 3.4 * GB, files: 18233, recycle: false, needsAdmin: false, recommended: true },
+        { id: "browser-cache", name: "Browser cache", description: "Cached web pages and images from Chrome, Edge and Brave. Close your browser first for the best result.", size: 1.9 * GB, files: 9120, recycle: false, needsAdmin: false, recommended: true },
+        { id: "crash-dumps", name: "Crash reports", description: "Memory dumps and error reports saved when apps crashed.", size: 640 * MB, files: 23, recycle: false, needsAdmin: false, recommended: true },
+        { id: "windows-temp", name: "Windows temporary files", description: "Temporary files Windows keeps in C:\\Windows\\Temp. Some need administrator rights and will be skipped.", size: 820 * MB, files: 412, recycle: false, needsAdmin: true, recommended: true },
+        { id: "update-cache", name: "Windows Update downloads", description: "Update packages that were already installed. Needs administrator rights.", size: 2.7 * GB, files: 310, recycle: false, needsAdmin: true, recommended: false },
+        { id: "old-installers", name: "Old installers in Downloads", description: "Setup files and archives in Downloads older than 30 days. These go to the Recycle Bin so you can get them back.", size: 12.1 * GB, files: 17, recycle: true, needsAdmin: false, recommended: false },
+      ];
+    case "clean_junk":
+    case "recycle_files":
+      await wait(700);
+      return { removed: 42, failed: 1, freed: 2.4 * GB };
+    case "recycle_bin_info":
+      return { size: 3.2 * GB, items: 128 };
+    case "get_history":
+      return history;
+    default:
+      return null;
+  }
+}
