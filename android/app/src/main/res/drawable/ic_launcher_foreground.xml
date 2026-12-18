@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Three sparkles, scaled into the 66dp safe zone of an adaptive icon. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M54,27 L58.5,43.5 L75,48 L58.5,52.5 L54,69 L49.5,52.5 L33,48 L49.5,43.5 Z" />
+    <path
+        android:fillColor="#D9FFFFFF"
+        android:pathData="M73,61 L75,67 L81,69 L75,71 L73,77 L71,71 L65,69 L71,67 Z" />
+    <path
+        android:fillColor="#B3FFFFFF"
+        android:pathData="M37,64 L38.3,68 L42.3,69.3 L38.3,70.6 L37,74.6 L35.7,70.6 L31.7,69.3 L35.7,68 Z" />
+</vector>

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Lets FileOpener share files from shared storage with viewer apps, read-only. -->
+<paths>
+    <external-path name="storage" path="." />
+</paths>
