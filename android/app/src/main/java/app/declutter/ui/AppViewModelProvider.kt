@@ -1,0 +1,44 @@
+package app.declutter.ui
+
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory
+import androidx.lifecycle.viewmodel.CreationExtras
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import app.declutter.DeclutterApp
+import app.declutter.ui.cleanup.CleanupViewModel
+import app.declutter.ui.duplicates.DuplicatesViewModel
+import app.declutter.ui.files.FilesViewModel
+import app.declutter.ui.history.HistoryViewModel
+import app.declutter.ui.home.HomeViewModel
+import app.declutter.ui.spacemap.SpaceMapViewModel
+import app.declutter.ui.trash.TrashViewModel
+
+/** Creates every ViewModel with its dependencies from [app.declutter.di.AppContainer]. */
+object AppViewModelProvider {
+    val Factory = viewModelFactory {
+        initializer {
+            val c = app().container
+            HomeViewModel(c.scanRepository, c.storageInfo, c.junkRepository, c.trashRepository)
+        }
+        initializer { SpaceMapViewModel(app().container.scanRepository) }
+        initializer {
+            val c = app().container
+            CleanupViewModel(c.junkRepository, c.cleanJunk, c.trashRepository, c.scanRepository)
+        }
+        initializer {
+            val c = app().container
+            FilesViewModel(c.scanRepository, c.moveToTrash, c.fileOpener)
+        }
+        initializer {
+            val c = app().container
+            DuplicatesViewModel(c.scanRepository, c.duplicateFinder, c.moveToTrash, c.fileOpener)
+        }
+        initializer {
+            val c = app().container
+            TrashViewModel(c.trashRepository, c.emptyTrash, c.historyRepository)
+        }
+        initializer { HistoryViewModel(app().container.historyRepository) }
+    }
+}
+
+private fun CreationExtras.app(): DeclutterApp = this[AndroidViewModelFactory.APPLICATION_KEY] as DeclutterApp
