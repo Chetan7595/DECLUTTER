@@ -1,0 +1,15 @@
+# Gradle and Android Studio build output
+.gradle/
+build/
+captures/
+.externalNativeBuild/
+.cxx/
+*.iml
+.idea/
+.kotlin/
+
+# Machine-specific SDK path and signing secrets
+local.properties
+keystore.properties
+*.jks
+*.keystore
