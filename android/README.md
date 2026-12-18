@@ -1,0 +1,94 @@
+# Declutter for Android
+
+Find what's filling your phone and clean it up safely. Native Kotlin app built with Jetpack Compose and Material 3.
+
+## Features
+
+| Screen | What it does |
+| --- | --- |
+| **Home** | Storage used/free, one-tap scan, how much space you could free, space by file type, biggest folders |
+| **Space** | Drill into any folder to see what's inside, biggest first |
+| **Junk** | Thumbnail cache, old APK installers, empty folders, plus a shortcut to system storage settings for other apps' caches |
+| **Files** | Large and unused files with filters for age, size, type and name |
+| **Duplicates** | Identical files found by content (SHA-256), with "keep oldest" selection |
+| **Trash** | Everything Declutter removes waits here for 30 days and can be restored |
+| **History** | Every clean-up and restore, plus total space freed |
+
+### Safety
+
+- Scanning only reads files.
+- Nothing is removed without a confirmation dialog.
+- User files go to Declutter's own trash (`/storage/emulated/0/.DeclutterTrash`), not straight to deletion. Android has no system-wide recycle bin.
+- `Android/data`, `Android/obb`, `Android/media`, hidden folders and anything outside shared storage are never offered for removal. This is enforced in one place: [`SafetyRules`](app/src/main/java/app/declutter/data/storage/SafetyRules.kt).
+- No internet permission, no account, no analytics.
+
+## Requirements
+
+- Android 8.0 (API 26) or newer.
+- **All files access** (Android 11+) or storage permission (Android 8-10). The app asks on first launch.
+
+> Google Play only allows *All files access* for file-manager-type apps after a policy review. The app is meant for sideloading or for publishing with that declaration.
+
+## Build
+
+Requirements: JDK 17 or newer and the Android SDK (API 34). Android Studio Ladybug or newer works out of the box.
+
+```powershell
+cd android
+.\gradlew.bat assembleDebug          # app/build/outputs/apk/debug/app-debug.apk
+.\gradlew.bat testDebugUnitTest      # unit tests
+.\gradlew.bat installDebug           # install on a connected phone or emulator
+```
+
+On macOS or Linux use `./gradlew`.
+
+### Release build
+
+Create `android/keystore.properties` (git-ignored) pointing at your signing key:
+
+```properties
+storeFile=../declutter-release.jks
+storePassword=...
+keyAlias=declutter
+keyPassword=...
+```
+
+Then run `.\gradlew.bat assembleRelease`. Without that file, the release build is unsigned.
+
+## Architecture
+
+Single-activity MVVM with unidirectional data flow:
+
+```
+ui (Compose screens)  →  ViewModels (StateFlow<UiState>)  →  use cases  →  repositories  →  java.io / Android APIs
+```
+
+```
+app/src/main/java/app/declutter/
+├── DeclutterApp.kt          Application; owns the AppContainer
+├── MainActivity.kt          Permission gate + navigation host
+├── di/AppContainer.kt       Manual dependency injection
+├── domain/
+│   ├── model/               Plain data classes (no Android imports)
+│   └── usecase/             Move to trash, clean junk, empty trash (+ history logging)
+├── data/
+│   ├── storage/             SafetyRules, StorageScanner, ScanResult, ScanRepository, DuplicateFinder
+│   ├── junk/                JunkRepository
+│   ├── trash/               TrashRepository (own recycle bin with JSON index)
+│   ├── history/             HistoryRepository
+│   └── system/              Permission, FileProvider opener
+├── ui/
+│   ├── theme/               Colours, shapes, light/dark
+│   ├── components/          Shared composables (cards, charts, dialogs, file rows)
+│   ├── navigation/          Routes + bottom navigation
+│   └── <feature>/           One package per screen: Screen + ViewModel
+└── util/Format.kt           Sizes, counts and dates for display
+```
+
+- **Scanning** walks shared storage once on a background dispatcher. It never follows symlinks, and it keeps an immutable `ScanResult` that every screen reads from `ScanRepository.state`.
+- **Removing files** returns a new `ScanResult` without them, so all screens update at once without a rescan.
+- The data layer is plain Kotlin and `java.io`, so it is unit-tested on the JVM with temporary folders (`app/src/test`).
+
+## Code style
+
+Kotlin official code style (`kotlin.code.style=official`). Dependency versions live in [`gradle/libs.versions.toml`](gradle/libs.versions.toml).
