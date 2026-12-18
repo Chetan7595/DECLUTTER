@@ -1,4 +1,4 @@
-# Declutter
+# Declutter for Windows
 
 A Windows desktop app that shows what is filling your disk and helps you clean it up safely.
 Built with Tauri 2 (Rust backend) and React + TypeScript + Tailwind (interface).
@@ -22,7 +22,7 @@ Built with Tauri 2 (Rust backend) and React + TypeScript + Tailwind (interface).
 
 ## Run it
 
-Requires Node.js, Rust, and the Microsoft C++ Build Tools.
+Run these commands inside the `desktop/` folder. Requires Node.js, Rust, and the Microsoft C++ Build Tools.
 
 ```powershell
 npm install
