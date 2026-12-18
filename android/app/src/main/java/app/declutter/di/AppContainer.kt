@@ -1,0 +1,55 @@
+package app.declutter.di
+
+import android.content.Context
+import android.media.MediaScannerConnection
+import android.os.Environment
+import app.declutter.data.history.HistoryRepository
+import app.declutter.data.junk.JunkRepository
+import app.declutter.data.storage.DuplicateFinder
+import app.declutter.data.storage.SafetyRules
+import app.declutter.data.storage.ScanRepository
+import app.declutter.data.storage.StorageInfoProvider
+import app.declutter.data.storage.StorageScanner
+import app.declutter.data.system.FileOpener
+import app.declutter.data.trash.MediaNotifier
+import app.declutter.data.trash.TrashRepository
+import app.declutter.domain.usecase.CleanJunkUseCase
+import app.declutter.domain.usecase.EmptyTrashUseCase
+import app.declutter.domain.usecase.MoveToTrashUseCase
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import java.io.File
+
+/**
+ * Manual dependency injection: builds every repository once for the whole app.
+ * See https://developer.android.com/training/dependency-injection/manual
+ */
+class AppContainer(context: Context) {
+    private val appContext = context.applicationContext
+
+    /** Lives as long as the app process; long work (scans) runs here. */
+    val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    @Suppress("DEPRECATION") // still the documented root of shared storage for file managers
+    private val storageRoot: File = Environment.getExternalStorageDirectory()
+    private val trashDir = File(storageRoot, TrashRepository.DIR_NAME)
+
+    private val safetyRules = SafetyRules(storageRoot, trashDir)
+
+    private val mediaNotifier = MediaNotifier { paths ->
+        if (paths.isNotEmpty()) MediaScannerConnection.scanFile(appContext, paths.toTypedArray(), null, null)
+    }
+
+    val storageInfo = StorageInfoProvider(storageRoot)
+    val scanRepository = ScanRepository(storageRoot, StorageScanner(safetyRules), applicationScope)
+    val trashRepository = TrashRepository(trashDir, safetyRules, mediaNotifier)
+    val historyRepository = HistoryRepository(File(appContext.filesDir, "history.json"))
+    val junkRepository = JunkRepository(storageRoot, safetyRules, scanRepository, trashRepository)
+    val duplicateFinder = DuplicateFinder()
+    val fileOpener = FileOpener(appContext)
+
+    val moveToTrash = MoveToTrashUseCase(trashRepository, scanRepository, historyRepository)
+    val cleanJunk = CleanJunkUseCase(junkRepository, historyRepository)
+    val emptyTrash = EmptyTrashUseCase(trashRepository, historyRepository)
+}
