@@ -32,7 +32,8 @@ data class DirNode(
  */
 class ScanResult(
     val summary: ScanSummary,
-    private val dirs: List<DirNode>,
+    /** Every folder; a folder always comes after its parent. */
+    internal val dirs: List<DirNode>,
     /** Files of 1 MB or more that the user may clean up, biggest first. */
     val files: List<ScannedFile>,
     /** Folders with no files anywhere inside, deepest first. */

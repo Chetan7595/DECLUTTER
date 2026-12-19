@@ -57,7 +57,7 @@ class AppContainer(context: Context) {
     val trashRepository = TrashRepository(trashDir, safetyRules, mediaNotifier)
     val historyRepository = HistoryRepository(File(appContext.filesDir, "history.json"))
     val junkRepository = JunkRepository(storageRoot, safetyRules, scanRepository, trashRepository)
-    val duplicateFinder = DuplicateFinder()
+    val duplicateFinder = DuplicateFinder(cacheFile = File(appContext.cacheDir, "file-hashes.json"))
     val fileOpener = FileOpener(appContext)
     val chatMediaRepository = ChatMediaRepository(ChatMediaScanner(storageRoot, safetyRules), applicationScope)
     val photoRepository = PhotoRepository(

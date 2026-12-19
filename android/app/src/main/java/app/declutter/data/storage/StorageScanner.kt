@@ -9,10 +9,14 @@ import java.io.File
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.attribute.BasicFileAttributes
+import java.util.concurrent.ExecutorCompletionService
+import java.util.concurrent.Executors
 
 /**
  * Walks shared storage once and records folder sizes, per-category totals and
- * every file of 1 MB or more that the user is allowed to clean up.
+ * every file of 1 MB or more that the user is allowed to clean up. Folders are
+ * listed on a few threads; this thread builds the tree, so a folder is always
+ * numbered after its parent.
  *
  * Plain Kotlin and java.io only, so it runs in local unit tests.
  */
@@ -43,57 +47,57 @@ class StorageScanner(
         var cancelled = false
         var lastProgress = 0L
 
-        val stack = ArrayDeque<Int>().apply { addLast(0) }
-        while (stack.isNotEmpty()) {
-            if (isCancelled()) {
-                cancelled = true
-                break
-            }
-            val dirIndex = stack.removeLast()
-            val dir = dirs[dirIndex]
-            val children = File(dir.path).listFiles()
-            if (children == null) {
-                skipped++ // Android hides Android/data and Android/obb from every app.
-                continue
-            }
-            for (child in children) {
-                val attrs = readAttributes(child) ?: continue
-                when {
-                    attrs.isSymbolicLink -> Unit // never follow links: avoids loops and double counting
-                    attrs.isDirectory -> {
-                        if (rules.isTrash(child)) continue
-                        val protected = dir.protected || rules.isProtected(child)
-                        val excluded = dir.excluded || protected || child.name.startsWith(".")
-                        dirs += MutableDir(child.unixPath, dirIndex, protected, excluded)
-                        dir.children += dirs.lastIndex
-                        stack.addLast(dirs.lastIndex)
-                    }
-                    attrs.isRegularFile -> {
-                        val size = attrs.size()
-                        val category = if (dir.protected) FileCategory.APP_DATA else FileCategory.fromFileName(child.name)
-                        categorySize[category.ordinal] += size
-                        categoryCount[category.ordinal]++
-                        totalFiles++
-                        totalSize += size
-                        dir.ownSize += size
-                        dir.ownFiles++
-                        if (size >= MIN_CANDIDATE_SIZE && !dir.excluded && !child.name.startsWith(".")) {
-                            files += ScannedFile(
-                                path = child.unixPath,
-                                name = child.name,
-                                size = size,
-                                lastModified = attrs.lastModifiedTime().toMillis(),
-                                category = category,
-                            )
-                        }
-                    }
+        val pool = Executors.newFixedThreadPool(THREADS)
+        val done = ExecutorCompletionService<Listing>(pool)
+        var pending = 0
+        fun submit(index: Int) {
+            val d = dirs[index]
+            done.submit {
+                try {
+                    list(index, File(d.path), d.protected, d.excluded)
+                } catch (e: Exception) {
+                    Listing(index, readable = false) // e.g. a folder Android refuses to open
                 }
             }
-            val now = clock()
-            if (now - lastProgress >= PROGRESS_INTERVAL_MS) {
-                lastProgress = now
-                onProgress(ScanProgress(totalFiles, totalSize, dirs.size.toLong(), dir.path))
+            pending++
+        }
+        try {
+            submit(0)
+            while (pending > 0) {
+                val listing = done.take().get()
+                pending--
+                if (cancelled || isCancelled()) {
+                    cancelled = true
+                    continue // let the threads finish what they already started
+                }
+                if (!listing.readable) {
+                    skipped++ // Android hides Android/data and Android/obb from every app.
+                    continue
+                }
+                val dirIndex = listing.dirIndex
+                val dir = dirs[dirIndex]
+                for (sub in listing.subdirs) {
+                    dirs += MutableDir(sub.path, dirIndex, sub.protected, sub.excluded)
+                    dir.children += dirs.lastIndex
+                    submit(dirs.lastIndex)
+                }
+                for (c in categorySize.indices) {
+                    categorySize[c] += listing.categorySize[c]
+                    categoryCount[c] += listing.categoryCount[c]
+                }
+                totalFiles += listing.files
+                totalSize += listing.bytes
+                dir.ownSize += listing.bytes
+                dir.ownFiles += listing.files
+                files += listing.candidates
+                val now = clock()
+                if (now - lastProgress >= PROGRESS_INTERVAL_MS) {
+                    lastProgress = now
+                    onProgress(ScanProgress(totalFiles, totalSize, dirs.size.toLong(), dir.path))
+                }
             }
+        } finally {
+            pool.shutdownNow()
         }
 
         val nodes = rollUp(dirs)
@@ -124,6 +128,54 @@ class StorageScanner(
         return ScanResult(summary, nodes, files, emptyFolders)
     }
 
+    private class SubDir(val path: String, val protected: Boolean, val excluded: Boolean)
+
+    /** What one folder holds, added up on a worker thread so the scan thread only merges numbers. */
+    private class Listing(val dirIndex: Int, val readable: Boolean) {
+        val subdirs = ArrayList<SubDir>()
+        val categorySize = LongArray(FileCategory.entries.size)
+        val categoryCount = LongArray(FileCategory.entries.size)
+        var files = 0L
+        var bytes = 0L
+        val candidates = ArrayList<ScannedFile>()
+    }
+
+    /** Lists one folder. Runs on a worker thread; reads nothing shared but [rules]. */
+    private fun list(dirIndex: Int, dir: File, protected: Boolean, excluded: Boolean): Listing {
+        val children = dir.listFiles() ?: return Listing(dirIndex, readable = false)
+        val l = Listing(dirIndex, readable = true)
+        for (child in children) {
+            val attrs = readAttributes(child) ?: continue
+            when {
+                attrs.isSymbolicLink -> Unit // never follow links: avoids loops and double counting
+                attrs.isDirectory -> {
+                    if (rules.isTrash(child)) continue
+                    val childProtected = protected || rules.isProtected(child)
+                    val childExcluded = excluded || childProtected || child.name.startsWith(".")
+                    l.subdirs += SubDir(child.unixPath, childProtected, childExcluded)
+                }
+                attrs.isRegularFile -> {
+                    val size = attrs.size()
+                    val category = if (protected) FileCategory.APP_DATA else FileCategory.fromFileName(child.name)
+                    l.categorySize[category.ordinal] += size
+                    l.categoryCount[category.ordinal]++
+                    l.files++
+                    l.bytes += size
+                    if (size >= MIN_CANDIDATE_SIZE && !excluded && !child.name.startsWith(".")) {
+                        l.candidates += ScannedFile(
+                            path = child.unixPath,
+                            name = child.name,
+                            size = size,
+                            lastModified = attrs.lastModifiedTime().toMillis(),
+                            category = category,
+                        )
+                    }
+                }
+            }
+        }
+        return l
+    }
+
     /** Children are always found after their parent, so walking backwards adds sizes up from the leaves. */
     private fun rollUp(dirs: List<MutableDir>): List<DirNode> {
         val totalSize = LongArray(dirs.size) { dirs[it].ownSize }
@@ -148,6 +200,9 @@ class StorageScanner(
 
     companion object {
         const val MIN_CANDIDATE_SIZE = 1024L * 1024L
+
+        /** Shared storage goes through a file-system service that answers several requests at once. */
+        private const val THREADS = 4
         private const val PROGRESS_INTERVAL_MS = 150L
     }
 }
