@@ -85,6 +85,23 @@ export interface CleanResult {
   freed: number;
 }
 
+export interface DevFolder {
+  path: string;
+  project: string;
+  projectName: string;
+  tool: string;
+  restore: string;
+  size: number;
+  files: number;
+  lastActivity: number;
+}
+
+export interface EmptyFolder {
+  path: string;
+  name: string;
+  modified: number;
+}
+
 export interface HistoryEntry {
   time: number;
   action: string;
@@ -124,6 +141,10 @@ export const api = {
   junk: () => call<JunkCategory[]>("scan_junk"),
   cleanJunk: (ids: string[]) => call<CleanResult>("clean_junk", { ids }),
   recycle: (paths: string[], action: string) => call<CleanResult>("recycle_files", { paths, action }),
+  devFolders: () => call<DevFolder[]>("find_dev_folders"),
+  emptyFolders: () => call<EmptyFolder[]>("find_empty_folders"),
+  removeDevFolders: (paths: string[]) => call<CleanResult>("remove_dev_folders", { paths }),
+  removeEmptyFolders: (paths: string[]) => call<CleanResult>("remove_empty_folders", { paths }),
   recycleBin: () => call<{ size: number; items: number }>("recycle_bin_info"),
   emptyRecycleBin: () => call<void>("empty_recycle_bin"),
   showInExplorer: (path: string) => call<void>("show_in_explorer", { path }),
