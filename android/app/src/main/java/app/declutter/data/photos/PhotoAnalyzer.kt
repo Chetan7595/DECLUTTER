@@ -7,6 +7,11 @@ import app.declutter.domain.model.PhotoSignature
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.attribute.BasicFileAttributes
+import java.util.concurrent.ExecutorCompletionService
+import java.util.concurrent.Executors
 
 /** Decodes a photo, shrunk so its longer side is about [ANALYSIS_SIZE] pixels. Android-specific. */
 fun interface PhotoDecoder {
@@ -30,43 +35,52 @@ class PhotoAnalyzer(
 ) {
     private val json = Json { ignoreUnknownKeys = true }
 
-    /** Photos in user folders (not app storage, hidden folders or the trash), newest first. */
-    fun findPhotos(): List<File> =
-        storageRoot.walkTopDown()
-            .onEnter { d -> d == storageRoot || (rules.isCandidate(d) && !rules.isChatMedia(d)) }
-            .filter { it.isFile && it.extension.lowercase() in PHOTO_EXTENSIONS && it.length() >= MIN_SIZE && rules.isCandidate(it) }
-            .sortedByDescending { it.lastModified() }
-            .toList()
+    /**
+     * Photos in user folders (not app storage, hidden folders or the trash), newest first.
+     * Each entry is read once: shared storage makes every extra size or date lookup slow.
+     */
+    fun findPhotos(): List<File> {
+        val found = ArrayList<Pair<File, Long>>()
+        val stack = ArrayDeque<File>().apply { addLast(storageRoot) }
+        while (stack.isNotEmpty()) {
+            val dir = stack.removeLast()
+            for (child in dir.listFiles() ?: continue) {
+                val attrs = attributes(child) ?: continue
+                when {
+                    attrs.isSymbolicLink -> Unit
+                    attrs.isDirectory -> if (rules.isCandidate(child) && !rules.isChatMedia(child)) stack.addLast(child)
+                    attrs.isRegularFile ->
+                        if (child.extension.lowercase() in PHOTO_EXTENSIONS && attrs.size() >= MIN_SIZE && rules.isCandidate(child)) {
+                            found += child to attrs.lastModifiedTime().toMillis()
+                        }
+                }
+            }
+        }
+        return found.sortedByDescending { it.second }.map { it.first }
+    }
 
+    /** Measures [photos], decoding new or changed ones on a few threads at once. */
     fun analyze(
         photos: List<File>,
         isCancelled: () -> Boolean = { false },
         onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
     ): PhotoReport {
         val cache = readCache()
-        val signatures = ArrayList<PhotoSignature>(photos.size)
-        photos.forEachIndexed { index, file ->
-            if (isCancelled()) return@forEachIndexed
-            val path = file.unixPath
-            val size = file.length()
-            val modified = file.lastModified()
-            val cached = cache[path]?.takeIf { it.size == size && it.lastModified == modified }
-            val signature = cached ?: decoder.decode(file)?.let { decoded ->
-                PhotoSignature(
-                    path = path,
-                    size = size,
-                    lastModified = modified,
-                    width = decoded.originalWidth,
-                    height = decoded.originalHeight,
-                    hash = ImageSignals.dHash(decoded.image),
-                    sharpness = ImageSignals.sharpness(decoded.image),
-                    contrast = ImageSignals.contrast(decoded.image),
-                    verticalHash = ImageSignals.verticalDHash(decoded.image),
-                )
+        val results = arrayOfNulls<PhotoSignature>(photos.size)
+        val pool = Executors.newFixedThreadPool(DECODE_THREADS)
+        val done = ExecutorCompletionService<Unit>(pool)
+        try {
+            photos.forEachIndexed { index, file ->
+                done.submit({ if (!isCancelled()) results[index] = measure(file, cache) }, Unit)
             }
-            if (signature != null) signatures += signature
-            onProgress(index + 1, photos.size)
+            repeat(photos.size) { finished ->
+                done.take()
+                onProgress(finished + 1, photos.size)
+            }
+        } finally {
+            pool.shutdownNow()
         }
+        val signatures = results.filterNotNull()
         writeCache(signatures)
         return PhotoReport(
             similar = grouper.group(signatures),
@@ -74,6 +88,37 @@ class PhotoAnalyzer(
             photosChecked = signatures.size,
             finishedAt = clock(),
         )
+    }
+
+    /** Uses the cached measurements when the photo hasn't changed; otherwise decodes it. */
+    private fun measure(file: File, cache: Map<String, PhotoSignature>): PhotoSignature? {
+        val path = file.unixPath
+        val attrs = attributes(file) ?: return null
+        val size = attrs.size()
+        val modified = attrs.lastModifiedTime().toMillis()
+        cache[path]?.takeIf { it.size == size && it.lastModified == modified }?.let { return it }
+        val decoded = try {
+            decoder.decode(file)
+        } catch (e: Exception) {
+            null
+        } ?: return null
+        return PhotoSignature(
+            path = path,
+            size = size,
+            lastModified = modified,
+            width = decoded.originalWidth,
+            height = decoded.originalHeight,
+            hash = ImageSignals.dHash(decoded.image),
+            sharpness = ImageSignals.sharpness(decoded.image),
+            contrast = ImageSignals.contrast(decoded.image),
+            verticalHash = ImageSignals.verticalDHash(decoded.image),
+        )
+    }
+
+    private fun attributes(file: File): BasicFileAttributes? = try {
+        Files.readAttributes(file.toPath(), BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+    } catch (e: Exception) {
+        null
     }
 
     private fun readCache(): Map<String, PhotoSignature> = try {
@@ -99,6 +144,9 @@ class PhotoAnalyzer(
 
     companion object {
         const val ANALYSIS_SIZE = 512
+
+        /** Decoding is CPU work; a few at once use the cores without running out of memory. */
+        private const val DECODE_THREADS = 3
         private const val MIN_SIZE = 20L * 1024
         private val PHOTO_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "heic", "heif")
 

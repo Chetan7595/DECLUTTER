@@ -10,7 +10,7 @@ Find what's filling your phone and clean it up safely. Native Kotlin app built w
 | **Space** | Treemap of the biggest folders (tap a box to open it), then a list of what's inside, biggest first |
 | **Junk** | Thumbnail cache, old APK installers, empty folders, plus a shortcut to system storage settings for other apps' caches. After cleaning, free space before and after |
 | **Files** | Large and unused files with filters for age, size, type and name; photos and videos show a thumbnail |
-| **Duplicates** | Identical files found by content (SHA-256), with "keep oldest" selection |
+| **Duplicates** | Identical files found by content (SHA-256), with "keep oldest" selection. Hashes are remembered, so searching again only reads new or changed files |
 | **Similar photos** | Burst shots and near-identical pictures grouped by a perceptual hash, with the sharpest one suggested to keep; possibly blurry camera photos on a second tab |
 | **Chat media** | WhatsApp, WhatsApp Business and Telegram photos, videos, voice notes, documents and viewed statuses, filtered by app and type, with "select 3+ months old" |
 | **Trash** | Everything Declutter removes waits here for 30 days and can be restored |
@@ -25,7 +25,8 @@ Find what's filling your phone and clean it up safely. Native Kotlin app built w
 - User files go to Declutter's own trash (`/storage/emulated/0/.DeclutterTrash`), not straight to deletion. Android has no system-wide recycle bin.
 - `Android/data`, `Android/obb`, `Android/media`, hidden folders and anything outside shared storage are never offered for removal. The one exception is the media folders of WhatsApp and Telegram (never their databases or backups), listed in [`ChatMediaLocations`](app/src/main/java/app/declutter/data/storage/ChatMediaLocations.kt). This is enforced in one place: [`SafetyRules`](app/src/main/java/app/declutter/data/storage/SafetyRules.kt).
 - In a group of similar photos at least one is always kept.
-- Photo analysis runs on the phone. Signatures are cached in the app's cache folder so later checks only look at new photos.
+- Photo analysis runs on the phone, a few photos at a time. Signatures are cached in the app's cache folder so later checks only look at new photos.
+- Scans list several folders at once; shared storage answers requests in parallel.
 - No internet permission, no account, no analytics.
 
 ## Requirements

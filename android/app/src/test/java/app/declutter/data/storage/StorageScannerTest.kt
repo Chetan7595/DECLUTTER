@@ -38,6 +38,20 @@ class StorageScannerTest {
     }
 
     @Test
+    fun `every folder is numbered after its parent, deep trees included`() {
+        repeat(30) { i -> root.writeFile("Deep/a$i/b/c/file.txt", 10) }
+        val result = scanner.scan(root)
+        result.dirs.forEachIndexed { i, d ->
+            if (d.parent >= 0) {
+                assertTrue("${d.path} before its parent", d.parent < i)
+                assertTrue(i in result.dirs[d.parent].children)
+                assertTrue(d.path.startsWith(result.dirs[d.parent].path + "/"))
+            }
+        }
+        assertEquals(36L, result.summary.totalFiles)
+    }
+
+    @Test
     fun `totals include every readable file but skip the trash`() {
         val result = scanner.scan(root)
         assertEquals(6L, result.summary.totalFiles)
