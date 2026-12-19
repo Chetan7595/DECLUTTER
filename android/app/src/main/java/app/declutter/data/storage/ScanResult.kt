@@ -1,5 +1,6 @@
 package app.declutter.data.storage
 
+import app.declutter.domain.model.FileCategory
 import app.declutter.domain.model.FileQuery
 import app.declutter.domain.model.FolderEntry
 import app.declutter.domain.model.FolderView
@@ -108,6 +109,7 @@ class ScanResult(
             categories = summary.categories.map { categories[it.category] ?: it },
             unusedSize = unused.sumOf { it.size },
             unusedFiles = unused.size.toLong(),
+            unusedApkSize = unused.filter { it.category == FileCategory.APKS }.sumOf { it.size },
         )
         return ScanResult(newSummary, newDirs, remaining, emptyFolders)
     }

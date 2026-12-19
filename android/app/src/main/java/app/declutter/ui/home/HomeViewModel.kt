@@ -30,7 +30,9 @@ data class HomeUiState(
     val trashBytes: Long = 0,
     val trashItems: Int = 0,
 ) {
-    val freeableBytes: Long get() = (junkBytes ?: 0) + (summary?.unusedSize ?: 0)
+    /** Junk plus old files. Old APKs are in both, so they are counted once. */
+    val freeableBytes: Long
+        get() = (junkBytes ?: 0) + (summary?.let { it.unusedSize - it.unusedApkSize } ?: 0)
 }
 
 class HomeViewModel(

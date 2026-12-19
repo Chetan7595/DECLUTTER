@@ -66,6 +66,14 @@ class StorageScannerTest {
     }
 
     @Test
+    fun `old installers are tracked separately so they are not counted twice`() {
+        root.writeFile("Download/old-setup.apk", 4 * MB, ageDays = 400)
+        val summary = scanner.scan(root).summary
+        assertEquals(7L * MB, summary.unusedSize)
+        assertEquals(4L * MB, summary.unusedApkSize)
+    }
+
+    @Test
     fun `empty folders are listed deepest first, standard folders excluded`() {
         val empty = scanner.scan(root).emptyFolders.map { it.removePrefix(root.unixPath) }
         // Standard folders such as Ringtones stay, even when empty; folders inside them may go.

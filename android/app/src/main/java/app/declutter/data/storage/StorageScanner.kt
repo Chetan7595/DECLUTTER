@@ -118,6 +118,7 @@ class StorageScanner(
             categories = FileCategory.entries.map { CategoryStat(it, categorySize[it.ordinal], categoryCount[it.ordinal]) },
             unusedSize = unused.sumOf { it.size },
             unusedFiles = unused.size.toLong(),
+            unusedApkSize = unused.filter { it.category == FileCategory.APKS }.sumOf { it.size },
             cancelled = cancelled,
         )
         return ScanResult(summary, nodes, files, emptyFolders)
