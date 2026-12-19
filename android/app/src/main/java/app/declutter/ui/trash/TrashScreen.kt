@@ -92,7 +92,7 @@ fun TrashScreen(
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "${state.entries.size} items · ${Format.bytes(state.totalBytes)}. Items are deleted for good after 30 days.",
+                        "${Format.plural(state.entries.size, "item")} · ${Format.bytes(state.totalBytes)}. Items are deleted for good after 30 days.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f),
@@ -113,7 +113,7 @@ fun TrashScreen(
 
     when (pending) {
         PendingAction.DELETE_SELECTED -> ConfirmDialog(
-            title = "Delete ${state.selected.size} items for good?",
+            title = "Delete ${Format.plural(state.selected.size, "item")} for good?",
             message = "${Format.bytes(state.selectedBytes)} will be deleted permanently. This can't be undone.",
             confirmLabel = "Delete",
             danger = true,
@@ -125,7 +125,7 @@ fun TrashScreen(
         )
         PendingAction.EMPTY_ALL -> ConfirmDialog(
             title = "Empty the trash?",
-            message = "All ${state.entries.size} items (${Format.bytes(state.totalBytes)}) will be deleted permanently. This can't be undone.",
+            message = "All ${Format.plural(state.entries.size, "item")} (${Format.bytes(state.totalBytes)}) will be deleted permanently. This can't be undone.",
             confirmLabel = "Empty trash",
             danger = true,
             onConfirm = {

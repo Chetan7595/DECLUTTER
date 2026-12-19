@@ -54,7 +54,7 @@ fun FilesScreen(
         val message = when {
             state.openFailed -> "No app on this phone can open that file."
             state.lastResult != null -> state.lastResult!!.let { r ->
-                "Moved ${Format.count(r.removed)} files (${Format.bytes(r.freedBytes)}) to trash" +
+                "Moved ${Format.plural(r.removed, "file")} (${Format.bytes(r.freedBytes)}) to trash" +
                     if (r.failed > 0) ", ${r.failed} failed" else ""
             }
             else -> return@LaunchedEffect
@@ -96,7 +96,7 @@ fun FilesScreen(
             item {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "${Format.count(state.files.size)} files · ${Format.bytes(state.listedBytes)}",
+                        "${Format.plural(state.files.size, "file")} · ${Format.bytes(state.listedBytes)}",
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f),
@@ -122,7 +122,7 @@ fun FilesScreen(
 
     if (confirming) {
         ConfirmDialog(
-            title = "Move ${state.selected.size} files to trash?",
+            title = "Move ${Format.plural(state.selected.size, "file")} to trash?",
             message = "${Format.bytes(state.selectedBytes)} will move to Declutter's trash. You can restore them for 30 days.",
             confirmLabel = "Move to trash",
             onConfirm = {

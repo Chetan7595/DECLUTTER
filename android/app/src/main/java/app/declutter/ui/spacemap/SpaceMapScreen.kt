@@ -88,7 +88,7 @@ fun SpaceMapScreen(
                             UsageBar(if (folder.size > 0) entry.size.toFloat() / folder.size else 0f, color = color, height = 6.dp)
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                "${Format.count(entry.files)} files · ${percent(entry.size, folder.size)}",
+                                "${Format.plural(entry.files, "file")} · ${percent(entry.size, folder.size)}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -109,7 +109,7 @@ private fun OverviewCard(folder: FolderView) {
     SectionCard {
         Text(folder.path, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(folder.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-        Text("${Format.bytes(folder.size)} · ${Format.count(folder.files)} files", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("${Format.bytes(folder.size)} · ${Format.plural(folder.files, "file")}", color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(14.dp))
         Row(
             Modifier

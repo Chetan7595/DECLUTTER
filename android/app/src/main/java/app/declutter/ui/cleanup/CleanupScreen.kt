@@ -3,6 +3,7 @@ package app.declutter.ui.cleanup
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -65,7 +66,7 @@ fun CleanupScreen(
         val result = state.lastResult ?: return@LaunchedEffect
         viewModel.resultShown()
         snackbar.showSnackbar(
-            "Cleaned ${Format.count(result.removed)} items, freed ${Format.bytes(result.freedBytes)}" +
+            "Cleaned ${Format.plural(result.removed, "item")}, freed ${Format.bytes(result.freedBytes)}" +
                 if (result.failed > 0) " (${result.failed} could not be removed)" else "",
         )
     }
@@ -150,10 +151,14 @@ private fun JunkRow(category: JunkCategory, selected: Boolean, onToggle: () -> U
             )
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                // FlowRow moves the pill under a long title instead of squeezing it mid-word.
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
                     Text(category.title, fontWeight = FontWeight.SemiBold)
                     if (category.recommended && enabled) {
-                        Spacer(Modifier.width(8.dp))
                         Pill("Recommended", StatusColors.Good)
                     }
                 }
@@ -163,8 +168,8 @@ private fun JunkRow(category: JunkCategory, selected: Boolean, onToggle: () -> U
                     when {
                         category.needsScan -> "Scan your storage to check"
                         !enabled -> "Nothing to clean"
-                        category.size > 0 -> "${Format.bytes(category.size)} · ${Format.count(category.items)} items"
-                        else -> "${Format.count(category.items)} items"
+                        category.size > 0 -> "${Format.bytes(category.size)} · ${Format.plural(category.items, "item")}"
+                        else -> Format.plural(category.items, "item")
                     },
                     style = MaterialTheme.typography.labelLarge,
                     color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,

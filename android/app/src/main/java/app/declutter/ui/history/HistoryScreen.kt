@@ -64,7 +64,7 @@ fun HistoryScreen(
                         Column(Modifier.weight(1f)) {
                             Text(entry.action, fontWeight = FontWeight.Medium)
                             Text(
-                                "${Format.count(entry.files)} items" + if (entry.failed > 0) " · ${entry.failed} failed" else "",
+                                Format.plural(entry.files, "item") + if (entry.failed > 0) " · ${entry.failed} failed" else "",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
