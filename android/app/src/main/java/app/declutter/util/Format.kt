@@ -29,6 +29,12 @@ object Format {
 
     fun count(value: Int): String = count(value.toLong())
 
+    /** `1` → `1 item`, `3` → `3 items`. */
+    fun plural(value: Long, one: String, many: String = one + "s"): String =
+        "${count(value)} ${if (value == 1L) one else many}"
+
+    fun plural(value: Int, one: String, many: String = one + "s"): String = plural(value.toLong(), one, many)
+
     /** Rough age such as `3 months ago`. */
     fun ago(epochMs: Long, now: Long = System.currentTimeMillis()): String {
         if (epochMs <= 0) return "unknown"

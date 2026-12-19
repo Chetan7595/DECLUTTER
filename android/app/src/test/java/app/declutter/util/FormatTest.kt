@@ -15,6 +15,13 @@ class FormatTest {
     }
 
     @Test
+    fun `plural picks singular for exactly one`() {
+        assertEquals("1 item", Format.plural(1, "item"))
+        assertEquals("0 items", Format.plural(0, "item"))
+        assertEquals("2 copies", Format.plural(2L, "copy", "copies"))
+    }
+
+    @Test
     fun `ago gives rough human ages`() {
         val now = 1_000L * 86_400_000L
         val day = 86_400_000L

@@ -21,12 +21,23 @@ jobs:
       run:
         working-directory: android
     steps:
-      - uses: actions/checkout@v4
+      # actions/checkout can't fetch from a SHA-256 repository yet, so check out with git directly.
+      - name: Check out
+        working-directory: .
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init --quiet --object-format=sha256 .
+          git remote add origin "https://github.com/${{ github.repository }}.git"
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          git -c http.extraheader="AUTHORIZATION: basic $auth" fetch --quiet --depth=1 origin "${{ github.ref }}"
+          git checkout --quiet --detach FETCH_HEAD
+          git log -1 --oneline
 
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "21"
 
       - uses: gradle/actions/setup-gradle@v4
 

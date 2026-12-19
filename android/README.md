@@ -31,7 +31,7 @@ Find what's filling your phone and clean it up safely. Native Kotlin app built w
 
 ## Build
 
-Requirements: JDK 17 or newer and the Android SDK (API 34). Android Studio Ladybug or newer works out of the box.
+Requirements: JDK 21 or newer and the Android SDK (API 37.1). Gradle downloads the SDK platform if it is missing. Use an Android Studio release that supports Android Gradle Plugin 9.5.
 
 ```powershell
 cd android

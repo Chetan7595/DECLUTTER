@@ -55,7 +55,23 @@ class SafetyRules(storageRoot: File, trashDir: File) {
     /** Final check before a file is moved or deleted. */
     fun isRemovable(file: File): Boolean = isCandidate(file) && file.isFile
 
+    /**
+     * A folder that may be deleted when empty. Android's standard top-level folders
+     * (DCIM, Documents, Ringtones…) are kept even when empty, because apps expect them.
+     */
+    fun isRemovableFolder(dir: File): Boolean {
+        val segments = segmentsOf(dir) ?: return false
+        if (segments.size == 1 && STANDARD_FOLDERS.any { it.equals(segments[0], ignoreCase = true) }) return false
+        return isCandidate(dir)
+    }
+
     private companion object {
         const val PROTECTED_TOP_FOLDER = "Android"
+
+        /** Public directories from android.os.Environment.DIRECTORY_*. */
+        val STANDARD_FOLDERS = listOf(
+            "Alarms", "Audiobooks", "DCIM", "Documents", "Download", "Movies", "Music",
+            "Notifications", "Pictures", "Podcasts", "Recordings", "Ringtones",
+        )
     }
 }

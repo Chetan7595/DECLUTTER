@@ -53,7 +53,7 @@ fun DuplicatesScreen(
     LaunchedEffect(state.lastResult) {
         val r = state.lastResult ?: return@LaunchedEffect
         viewModel.resultShown()
-        snackbar.showSnackbar("Moved ${Format.count(r.removed)} copies (${Format.bytes(r.freedBytes)}) to trash")
+        snackbar.showSnackbar("Moved ${Format.plural(r.removed, "copy", "copies")} (${Format.bytes(r.freedBytes)}) to trash")
     }
 
     ScreenScaffold(
@@ -83,7 +83,7 @@ fun DuplicatesScreen(
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("${Format.bytes(state.wastedBytes)} in extra copies", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                            Text("${groups.size} groups", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(Format.plural(groups.size, "group"), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         if (state.selected.isEmpty()) {
                             TextButton(onClick = viewModel::selectExtras) { Text("Keep oldest") }
@@ -112,7 +112,7 @@ fun DuplicatesScreen(
 
     if (confirming) {
         ConfirmDialog(
-            title = "Move ${state.selected.size} copies to trash?",
+            title = "Move ${Format.plural(state.selected.size, "copy", "copies")} to trash?",
             message = "At least one copy of every file is always kept. You can restore from Declutter's trash for 30 days.",
             confirmLabel = "Move to trash",
             onConfirm = {

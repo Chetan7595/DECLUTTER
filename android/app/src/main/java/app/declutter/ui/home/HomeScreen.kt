@@ -132,7 +132,7 @@ private fun ScanCard(state: HomeUiState, onScan: () -> Unit, onCancel: () -> Uni
                 Spacer(Modifier.height(12.dp))
                 val p = state.progress
                 Text(
-                    "${Format.count(p?.files ?: 0)} files · ${Format.bytes(p?.bytes ?: 0)}",
+                    "${Format.plural(p?.files ?: 0, "file")} · ${Format.bytes(p?.bytes ?: 0)}",
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Text(
@@ -164,7 +164,7 @@ private fun ScanCard(state: HomeUiState, onScan: () -> Unit, onCancel: () -> Uni
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Last scan", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("${Format.count(s.totalFiles)} files · ${Format.bytes(s.totalSize)}", fontWeight = FontWeight.SemiBold)
+                        Text("${Format.plural(s.totalFiles, "file")} · ${Format.bytes(s.totalSize)}", fontWeight = FontWeight.SemiBold)
                         Text(
                             "${Format.dateTime(s.finishedAt)} · ${s.durationMs / 1000.0}s" + if (s.cancelled) " · stopped early" else "",
                             style = MaterialTheme.typography.bodySmall,
@@ -197,11 +197,11 @@ private fun FreeableCard(state: HomeUiState, onOpenRoute: (String) -> Unit) {
         ShortcutRow(
             Icons.Outlined.Schedule,
             "Unused for 6+ months",
-            "${Format.bytes(state.summary?.unusedSize ?: 0)} · ${Format.count(state.summary?.unusedFiles ?: 0)} files",
+            "${Format.bytes(state.summary?.unusedSize ?: 0)} · ${Format.plural(state.summary?.unusedFiles ?: 0, "file")}",
         ) { onOpenRoute(Routes.FILES) }
         ShortcutRow(Icons.Outlined.ContentCopy, "Duplicate files", "Find copies") { onOpenRoute(Routes.DUPLICATES) }
         if (state.trashItems > 0) {
-            ShortcutRow(Icons.Outlined.DeleteOutline, "Declutter trash", "${Format.bytes(state.trashBytes)} · ${state.trashItems} items") { onOpenRoute(Routes.TRASH) }
+            ShortcutRow(Icons.Outlined.DeleteOutline, "Declutter trash", "${Format.bytes(state.trashBytes)} · ${Format.plural(state.trashItems, "item")}") { onOpenRoute(Routes.TRASH) }
         }
     }
 }

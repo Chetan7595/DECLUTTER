@@ -41,6 +41,8 @@ data class ScanSummary(
     /** Files of 1 MB+ not changed for 6 months or more. */
     val unusedSize: Long,
     val unusedFiles: Long,
+    /** Part of [unusedSize] that is APK installers, which the Junk screen also counts. */
+    val unusedApkSize: Long = 0,
     val cancelled: Boolean,
 )
 

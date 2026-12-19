@@ -98,7 +98,7 @@ class StorageScanner(
 
         val nodes = rollUp(dirs)
         val emptyFolders = nodes.indices
-            .filter { i -> i > 0 && nodes[i].totalFiles == 0L && !dirs[i].excluded }
+            .filter { i -> i > 0 && nodes[i].totalFiles == 0L && !dirs[i].excluded && rules.isRemovableFolder(File(nodes[i].path)) }
             .sortedByDescending { nodes[it].path.count { c -> c == '/' } }
             .map { nodes[it].path }
 
@@ -118,6 +118,7 @@ class StorageScanner(
             categories = FileCategory.entries.map { CategoryStat(it, categorySize[it.ordinal], categoryCount[it.ordinal]) },
             unusedSize = unused.sumOf { it.size },
             unusedFiles = unused.size.toLong(),
+            unusedApkSize = unused.filter { it.category == FileCategory.APKS }.sumOf { it.size },
             cancelled = cancelled,
         )
         return ScanResult(summary, nodes, files, emptyFolders)

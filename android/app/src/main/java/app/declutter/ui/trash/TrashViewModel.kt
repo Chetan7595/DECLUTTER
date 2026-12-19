@@ -6,6 +6,7 @@ import app.declutter.data.history.HistoryRepository
 import app.declutter.data.trash.TrashRepository
 import app.declutter.domain.model.TrashEntry
 import app.declutter.domain.usecase.EmptyTrashUseCase
+import app.declutter.util.Format
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -71,7 +72,7 @@ class TrashViewModel(
                 it.copy(
                     busy = false,
                     selected = emptySet(),
-                    message = "$verb ${r.removed} items" + if (r.failed > 0) ", ${r.failed} failed" else "",
+                    message = "$verb ${Format.plural(r.removed, "item")}" + if (r.failed > 0) ", ${r.failed} failed" else "",
                 )
             }
         }
