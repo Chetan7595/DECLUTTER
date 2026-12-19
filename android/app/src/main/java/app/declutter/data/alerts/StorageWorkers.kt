@@ -22,7 +22,7 @@ class StorageCheckWorker(context: Context, params: WorkerParameters) : Coroutine
         val c = (applicationContext as DeclutterApp).container
         val now = System.currentTimeMillis()
         val decision = StorageAlertPolicy.checkLowStorage(
-            c.storageInfo.read(),
+            c.onStorageChanged(),
             c.alertSettings.settings.value,
             c.alertSettings.memory(),
             now,

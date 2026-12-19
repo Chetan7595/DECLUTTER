@@ -6,16 +6,17 @@ Find what's filling your phone and clean it up safely. Native Kotlin app built w
 
 | Screen | What it does |
 | --- | --- |
-| **Home** | Storage used/free, one-tap scan, how much space you could free, space by file type, biggest folders |
-| **Space** | Drill into any folder to see what's inside, biggest first |
-| **Junk** | Thumbnail cache, old APK installers, empty folders, plus a shortcut to system storage settings for other apps' caches |
-| **Files** | Large and unused files with filters for age, size, type and name |
+| **Home** | Storage used/free, one-tap scan, a 30-day free-space trend chart, how much space you could free, space by file type, biggest folders |
+| **Space** | Treemap of the biggest folders (tap a box to open it), then a list of what's inside, biggest first |
+| **Junk** | Thumbnail cache, old APK installers, empty folders, plus a shortcut to system storage settings for other apps' caches. After cleaning, free space before and after |
+| **Files** | Large and unused files with filters for age, size, type and name; photos and videos show a thumbnail |
 | **Duplicates** | Identical files found by content (SHA-256), with "keep oldest" selection |
 | **Similar photos** | Burst shots and near-identical pictures grouped by a perceptual hash, with the sharpest one suggested to keep; possibly blurry camera photos on a second tab |
 | **Chat media** | WhatsApp, WhatsApp Business and Telegram photos, videos, voice notes, documents and viewed statuses, filtered by app and type, with "select 3+ months old" |
 | **Trash** | Everything Declutter removes waits here for 30 days and can be restored |
 | **History** | Every clean-up and restore, plus total space freed |
-| **Settings** | Low storage alert (checked daily, at 5–20% free) and an optional weekly clean-up reminder that scans in the background and says how much you could free |
+| **Settings** | Low storage alert (checked daily, at 5–20% free), an optional weekly clean-up reminder that scans in the background and says how much you could free, System/Light/Dark theme, and a button to add the widget |
+| **Widget** | Home-screen widget with free space and a usage bar; tap to open Declutter |
 
 ### Safety
 
@@ -78,17 +79,19 @@ app/src/main/java/app/declutter/
 │   ├── model/               Plain data classes (no Android imports)
 │   └── usecase/             Move to trash, clean junk, empty trash (+ history logging)
 ├── data/
-│   ├── storage/             SafetyRules, StorageScanner, ScanResult, ScanRepository, DuplicateFinder
+│   ├── storage/             SafetyRules, StorageScanner, ScanResult, ScanRepository, DuplicateFinder, StorageHistoryRepository
 │   ├── junk/                JunkRepository
 │   ├── trash/               TrashRepository (own recycle bin with JSON index)
 │   ├── history/             HistoryRepository
+│   ├── settings/            AppearanceRepository (theme)
 │   └── system/              Permission, FileProvider opener
 ├── ui/
 │   ├── theme/               Colours, shapes, light/dark
 │   ├── components/          Shared composables (cards, charts, dialogs, file rows)
 │   ├── navigation/          Routes + bottom navigation
 │   └── <feature>/           One package per screen: Screen + ViewModel
-└── util/Format.kt           Sizes, counts and dates for display
+├── widget/StorageWidget.kt  Home-screen widget (RemoteViews)
+└── util/                    Format (sizes, counts, dates), Treemap (squarified layout)
 ```
 
 - **Scanning** walks shared storage once on a background dispatcher. It never follows symlinks, and it keeps an immutable `ScanResult` that every screen reads from `ScanRepository.state`.

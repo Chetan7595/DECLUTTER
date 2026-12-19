@@ -22,12 +22,15 @@ object AppViewModelProvider {
     val Factory = viewModelFactory {
         initializer {
             val c = app().container
-            HomeViewModel(c.scanRepository, c.storageInfo, c.junkRepository, c.trashRepository, c.chatMediaRepository, c.photoRepository)
+            HomeViewModel(
+                c.scanRepository, c.storageInfo, c.junkRepository, c.trashRepository, c.chatMediaRepository, c.photoRepository,
+                c.storageHistory, c::onStorageChanged,
+            )
         }
         initializer { SpaceMapViewModel(app().container.scanRepository) }
         initializer {
             val c = app().container
-            CleanupViewModel(c.junkRepository, c.cleanJunk, c.trashRepository, c.scanRepository)
+            CleanupViewModel(c.junkRepository, c.cleanJunk, c.trashRepository, c.scanRepository, c.storageInfo, c::onStorageChanged)
         }
         initializer {
             val c = app().container
@@ -39,7 +42,7 @@ object AppViewModelProvider {
         }
         initializer {
             val c = app().container
-            TrashViewModel(c.trashRepository, c.emptyTrash, c.historyRepository)
+            TrashViewModel(c.trashRepository, c.emptyTrash, c.historyRepository, c::onStorageChanged)
         }
         initializer { HistoryViewModel(app().container.historyRepository) }
         initializer {
@@ -49,7 +52,7 @@ object AppViewModelProvider {
         initializer {
             val app = app()
             val c = app.container
-            SettingsViewModel(c.alertSettings, c.storageInfo, c.storageNotifier) { AlertScheduler.sync(app, it, checkNow = true) }
+            SettingsViewModel(c.alertSettings, c.storageInfo, c.storageNotifier, c.appearance) { AlertScheduler.sync(app, it, checkNow = true) }
         }
         initializer {
             val c = app().container

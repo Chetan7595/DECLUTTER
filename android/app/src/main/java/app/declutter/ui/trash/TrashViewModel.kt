@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.declutter.data.history.HistoryRepository
 import app.declutter.data.trash.TrashRepository
+import app.declutter.domain.model.StorageInfo
 import app.declutter.domain.model.TrashEntry
 import app.declutter.domain.usecase.EmptyTrashUseCase
 import app.declutter.util.Format
@@ -31,6 +32,8 @@ class TrashViewModel(
     private val trashRepository: TrashRepository,
     private val emptyTrash: EmptyTrashUseCase,
     private val historyRepository: HistoryRepository,
+    /** Reads free space after a change; also updates the trend and widget. */
+    private val onStorageChanged: suspend () -> StorageInfo = { StorageInfo(0, 0) },
 ) : ViewModel() {
 
     private val local = MutableStateFlow(Local())
@@ -68,11 +71,14 @@ class TrashViewModel(
         viewModelScope.launch {
             local.update { it.copy(busy = true) }
             val r = block(ids)
+            val freeNow = if (verb == "Deleted" && r.removed > 0) onStorageChanged().freeBytes else null
             local.update {
                 it.copy(
                     busy = false,
                     selected = emptySet(),
-                    message = "$verb ${Format.plural(r.removed, "item")}" + if (r.failed > 0) ", ${r.failed} failed" else "",
+                    message = "$verb ${Format.plural(r.removed, "item")}" +
+                        (if (r.failed > 0) ", ${r.failed} failed" else "") +
+                        (freeNow?.let { f -> " · ${Format.bytes(f)} free now" } ?: ""),
                 )
             }
         }

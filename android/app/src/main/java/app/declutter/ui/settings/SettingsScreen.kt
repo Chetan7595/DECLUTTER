@@ -1,6 +1,8 @@
 package app.declutter.ui.settings
 
 import android.Manifest
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
@@ -28,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -40,11 +43,13 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.declutter.domain.model.AlertSettings
+import app.declutter.domain.model.ThemeMode
 import app.declutter.ui.AppViewModelProvider
 import app.declutter.ui.components.ScreenScaffold
 import app.declutter.ui.components.SectionCard
 import app.declutter.ui.theme.StatusColors
 import app.declutter.util.Format
+import app.declutter.widget.StorageWidget
 
 @Composable
 fun SettingsScreen(
@@ -143,6 +148,36 @@ fun SettingsScreen(
                     checked = state.settings.weeklyReminder,
                     onChange = { on -> if (on) enable { viewModel.setWeeklyReminder(true) } else viewModel.setWeeklyReminder(false) },
                 )
+            }
+
+            SectionCard {
+                Text("Appearance", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(8.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ThemeMode.entries.forEach { mode ->
+                        FilterChip(
+                            selected = state.theme == mode,
+                            onClick = { viewModel.setTheme(mode) },
+                            label = { Text(mode.label) },
+                        )
+                    }
+                }
+            }
+
+            val widgets = remember { AppWidgetManager.getInstance(context) }
+            if (widgets?.isRequestPinAppWidgetSupported == true) {
+                SectionCard {
+                    Text("Home-screen widget", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Shows free space at a glance. Tap it to open Declutter.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(onClick = {
+                        widgets.requestPinAppWidget(ComponentName(context, StorageWidget::class.java), null, null)
+                    }) { Text("Add to home screen") }
+                }
             }
 
             Text(

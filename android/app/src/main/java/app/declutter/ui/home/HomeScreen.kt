@@ -90,6 +90,7 @@ fun HomeScreen(
         ) {
             item { StorageCard(state) }
             item { ScanCard(state, viewModel::startScan, viewModel::cancelScan) }
+            item { TrendCard(state.trend) }
             if (state.summary != null && !state.isScanning) {
                 item { FreeableCard(state, onOpenRoute) }
                 item { PhotosAndChatsCard(state, onOpenRoute) }

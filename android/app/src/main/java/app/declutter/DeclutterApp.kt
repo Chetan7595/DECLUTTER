@@ -15,6 +15,10 @@ class DeclutterApp : Application() {
         super.onCreate()
         container = AppContainer(this)
         container.applicationScope.launch { container.historyRepository.load() }
+        container.applicationScope.launch {
+            container.storageHistory.load()
+            container.onStorageChanged()
+        }
         if (StoragePermission.isGranted(this)) onStorageAccessGranted()
         AlertScheduler.sync(this, container.alertSettings.settings.value)
     }

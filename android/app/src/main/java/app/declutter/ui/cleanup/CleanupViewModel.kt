@@ -4,10 +4,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.declutter.data.junk.JunkRepository
 import app.declutter.data.storage.ScanRepository
+import app.declutter.data.storage.StorageInfoProvider
 import app.declutter.data.trash.TrashRepository
+import app.declutter.domain.model.BeforeAfter
 import app.declutter.domain.model.CleanResult
 import app.declutter.domain.model.JunkCategory
 import app.declutter.domain.model.JunkType
+import app.declutter.domain.model.StorageInfo
 import app.declutter.domain.usecase.CleanJunkUseCase
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -23,6 +26,8 @@ data class CleanupUiState(
     val selected: Set<JunkType> = emptySet(),
     val cleaning: Boolean = false,
     val lastResult: CleanResult? = null,
+    /** Free space around the last clean-up; stays on screen until the next one. */
+    val beforeAfter: BeforeAfter? = null,
     val trashBytes: Long = 0,
 ) {
     val selectedBytes: Long get() = categories.filter { it.type in selected }.sumOf { it.size }
@@ -34,6 +39,9 @@ class CleanupViewModel(
     private val cleanJunk: CleanJunkUseCase,
     trashRepository: TrashRepository,
     scanRepository: ScanRepository,
+    private val storageInfo: StorageInfoProvider,
+    /** Reads free space after a change; also updates the trend and widget. */
+    private val onStorageChanged: suspend () -> StorageInfo,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(CleanupUiState())
@@ -76,8 +84,17 @@ class CleanupViewModel(
         if (types.isEmpty() || _uiState.value.cleaning) return
         viewModelScope.launch {
             _uiState.update { it.copy(cleaning = true) }
+            val before = storageInfo.read()
             val result = cleanJunk(types)
-            _uiState.update { it.copy(cleaning = false, lastResult = result, selected = emptySet()) }
+            val after = onStorageChanged()
+            _uiState.update {
+                it.copy(
+                    cleaning = false,
+                    lastResult = result,
+                    beforeAfter = if (result.removed > 0) BeforeAfter(before.freeBytes, after.freeBytes, after.totalBytes) else it.beforeAfter,
+                    selected = emptySet(),
+                )
+            }
             refresh()
         }
     }
