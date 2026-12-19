@@ -1,4 +1,4 @@
-//! Known places where Windows and apps leave throw-away files.
+﻿//! Known places where Windows and apps leave throw-away files.
 //! Temporary files and caches are deleted directly (apps recreate them);
 //! old installers in Downloads are the user's files, so they go to the Recycle Bin.
 
@@ -21,8 +21,8 @@ pub struct JunkCategory {
     pub recommended: bool,
 }
 
-struct Def {
-    id: &'static str,
+pub(crate) struct Def {
+    pub(crate) id: &'static str,
     name: &'static str,
     description: &'static str,
     recycle: bool,
@@ -36,7 +36,7 @@ struct Def {
     shallow: bool,
 }
 
-const DEFS: &[Def] = &[
+pub(crate) const DEFS: &[Def] = &[
     Def {
         id: "user-temp",
         name: "Temporary files",
@@ -184,52 +184,92 @@ fn roots(id: &str) -> Vec<PathBuf> {
     out
 }
 
-fn collect(def: &Def) -> Vec<(PathBuf, u64)> {
+pub(crate) fn collect(def: &Def) -> Vec<(PathBuf, u64)> {
     let cutoff = now_secs() - def.min_age_days * 86_400;
-    let mut out = vec![];
-    for root in roots(def.id) {
-        let mut stack = vec![root];
-        while let Some(dir) = stack.pop() {
-            let Ok(rd) = std::fs::read_dir(&dir) else { continue };
-            for e in rd.flatten() {
-                let Ok(ft) = e.file_type() else { continue };
-                if ft.is_symlink() {
-                    continue;
-                }
-                if ft.is_dir() {
-                    if !def.shallow {
-                        stack.push(e.path());
-                    }
-                    continue;
-                }
-                let Ok(meta) = e.metadata() else { continue };
-                if safety::is_cloud_placeholder(safety::attributes(&meta)) {
-                    continue;
-                }
-                let path = e.path();
-                if !def.exts.is_empty() {
-                    let ext = path.extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default();
-                    if !def.exts.contains(&ext.as_str()) {
-                        continue;
-                    }
-                }
-                if def.min_age_days > 0 {
-                    let last = unix_secs(meta.modified()).max(unix_secs(meta.accessed()));
-                    if last > cutoff {
-                        continue;
-                    }
-                }
-                out.push((path, meta.len()));
+    let keep = |path: &Path, meta: &std::fs::Metadata| {
+        if safety::is_cloud_placeholder(safety::attributes(meta)) {
+            return false;
+        }
+        if !def.exts.is_empty() {
+            let ext = path.extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default();
+            if !def.exts.contains(&ext.as_str()) {
+                return false;
             }
         }
-    }
+        def.min_age_days == 0 || unix_secs(meta.modified()).max(unix_secs(meta.accessed())) <= cutoff
+    };
+    walk(roots(def.id), !def.shallow, keep)
+}
+
+/// Lists every file under `roots` (and their subfolders when `deep`), a few
+/// folders at a time, keeping those `keep` accepts. Links are not followed.
+fn walk(roots: Vec<PathBuf>, deep: bool, keep: impl Fn(&Path, &std::fs::Metadata) -> bool + Sync) -> Vec<(PathBuf, u64)> {
+    use std::sync::{mpsc, Mutex};
+    let (job_tx, job_rx) = mpsc::channel::<PathBuf>();
+    let job_rx = Mutex::new(job_rx);
+    let (out_tx, out_rx) = mpsc::channel::<(Vec<PathBuf>, Vec<(PathBuf, u64)>)>();
+    let mut out = vec![];
+    std::thread::scope(|scope| {
+        for _ in 0..4 {
+            let (job_rx, out_tx, keep) = (&job_rx, out_tx.clone(), &keep);
+            scope.spawn(move || loop {
+                let Ok(dir) = job_rx.lock().unwrap().recv() else { return };
+                let (mut dirs, mut files) = (vec![], vec![]);
+                if let Ok(rd) = std::fs::read_dir(&dir) {
+                    for e in rd.flatten() {
+                        let Ok(ft) = e.file_type() else { continue };
+                        if ft.is_symlink() {
+                            continue;
+                        }
+                        if ft.is_dir() {
+                            if deep {
+                                dirs.push(e.path());
+                            }
+                            continue;
+                        }
+                        let Ok(meta) = e.metadata() else { continue };
+                        let path = e.path();
+                        if keep(&path, &meta) {
+                            files.push((path, meta.len()));
+                        }
+                    }
+                }
+                if out_tx.send((dirs, files)).is_err() {
+                    return;
+                }
+            });
+        }
+        drop(out_tx);
+        let mut pending = 0usize;
+        for r in roots {
+            if job_tx.send(r).is_ok() {
+                pending += 1;
+            }
+        }
+        while pending > 0 {
+            let Ok((dirs, files)) = out_rx.recv() else { break };
+            pending -= 1;
+            out.extend(files);
+            for d in dirs {
+                if job_tx.send(d).is_ok() {
+                    pending += 1;
+                }
+            }
+        }
+        drop(job_tx);
+    });
     out
 }
 
+/// Every category is listed on its own thread; they look in different folders.
 pub fn scan_all() -> Vec<JunkCategory> {
+    let found: Vec<Vec<(PathBuf, u64)>> = std::thread::scope(|scope| {
+        let handles: Vec<_> = DEFS.iter().map(|d| scope.spawn(move || collect(d))).collect();
+        handles.into_iter().map(|h| h.join().unwrap_or_default()).collect()
+    });
     DEFS.iter()
-        .map(|d| {
-            let files = collect(d);
+        .zip(found)
+        .map(|(d, files)| {
             JunkCategory {
                 id: d.id.into(),
                 name: d.name.into(),
