@@ -1,3 +1,4 @@
+mod devjunk;
 mod duplicates;
 mod junk;
 mod safety;
@@ -292,6 +293,55 @@ async fn recycle_files(app: AppHandle, paths: Vec<String>, action: String) -> Re
     Ok(r)
 }
 
+// ---------- developer projects & empty folders ----------
+
+/// Runs `f` on the last scan, off the UI thread.
+async fn with_scan<T: Send + 'static>(app: &AppHandle, f: fn(&ScanData) -> T) -> Result<T, String> {
+    let app2 = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let st = app2.state::<AppState>();
+        let guard = st.scan.lock().unwrap();
+        guard.as_ref().map(f).ok_or_else(|| "Run a scan first".to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn find_dev_folders(app: AppHandle) -> Result<Vec<devjunk::DevFolder>, String> {
+    with_scan(&app, devjunk::find_dev_folders).await
+}
+
+#[tauri::command]
+async fn find_empty_folders(app: AppHandle) -> Result<Vec<devjunk::EmptyFolder>, String> {
+    with_scan(&app, devjunk::find_empty_folders).await
+}
+
+fn finish_folder_removal(app: &AppHandle, r: &devjunk::RemoveResult, action: &str, to_recycle_bin: bool) -> CleanResult {
+    if let Some(data) = app.state::<AppState>().scan.lock().unwrap().as_mut() {
+        data.forget_dirs(&r.removed_paths);
+    }
+    let result = CleanResult { removed: r.removed, failed: r.failed, freed: r.freed, removed_paths: r.removed_paths.clone() };
+    log_history(app, action, &CleanResult { removed: r.files.max(r.removed), ..result.clone() }, to_recycle_bin);
+    result
+}
+
+#[tauri::command]
+async fn remove_dev_folders(app: AppHandle, paths: Vec<String>) -> Result<CleanResult, String> {
+    let r = tauri::async_runtime::spawn_blocking(move || devjunk::remove_dev_folders(&paths))
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(finish_folder_removal(&app, &r, "Removed project build folders", false))
+}
+
+#[tauri::command]
+async fn remove_empty_folders(app: AppHandle, paths: Vec<String>) -> Result<CleanResult, String> {
+    let r = tauri::async_runtime::spawn_blocking(move || devjunk::remove_empty_folders(&paths))
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(finish_folder_removal(&app, &r, "Removed empty folders", true))
+}
+
 #[tauri::command]
 fn recycle_bin_info() -> RecycleBinInfo {
     #[cfg(windows)]
@@ -403,6 +453,10 @@ pub fn run() {
             scan_junk,
             clean_junk,
             recycle_files,
+            find_dev_folders,
+            find_empty_folders,
+            remove_dev_folders,
+            remove_empty_folders,
             recycle_bin_info,
             empty_recycle_bin,
             show_in_explorer,
@@ -447,6 +501,26 @@ mod live_tests {
         for j in junk::scan_all() {
             println!("  {:<30} {:>8} MB {:>7} files", j.name, j.size / 1_048_576, j.files);
         }
+    }
+
+    #[test]
+    #[ignore = "slow: scans real folders; run with cargo test -- --ignored"]
+    fn dev_and_empty_folders_read_only() {
+        // DECLUTTER_LIVE_ROOT picks the folder; the home folder otherwise.
+        let root = std::env::var_os("DECLUTTER_LIVE_ROOT").map(PathBuf::from).or_else(dirs::home_dir).unwrap();
+        let cancel = AtomicBool::new(false);
+        let data = scanner::scan(&root, &cancel, |_| {});
+        let dev = devjunk::find_dev_folders(&data);
+        println!("build folders under {}: {}", root.display(), dev.len());
+        for f in dev.iter().take(10) {
+            println!("  {:>7} MB  idle {:>4} days  {:<8} {}", f.size / 1_048_576, devjunk::idle_days(f), f.tool, f.path);
+        }
+        let empty = devjunk::find_empty_folders(&data);
+        println!("empty folders: {}", empty.len());
+        for f in empty.iter().take(10) {
+            println!("  {}", f.path);
+        }
+        assert!(dev.iter().all(|f| !safety::is_protected(Path::new(&f.path))));
     }
 
     #[test]
