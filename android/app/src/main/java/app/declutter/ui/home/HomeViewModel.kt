@@ -2,7 +2,9 @@ package app.declutter.ui.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.declutter.data.chat.ChatMediaRepository
 import app.declutter.data.junk.JunkRepository
+import app.declutter.data.photos.PhotoRepository
 import app.declutter.data.storage.ScanRepository
 import app.declutter.data.storage.StorageInfoProvider
 import app.declutter.data.trash.TrashRepository
@@ -29,6 +31,11 @@ data class HomeUiState(
     val junkBytes: Long? = null,
     val trashBytes: Long = 0,
     val trashItems: Int = 0,
+    /** Null until chat media has been scanned. */
+    val chatMediaBytes: Long? = null,
+    /** Null until photos have been checked. */
+    val similarPhotoGroups: Int? = null,
+    val similarExtraBytes: Long = 0,
 ) {
     /** Junk plus old files. Old APKs are in both, so they are counted once. */
     val freeableBytes: Long
@@ -40,6 +47,8 @@ class HomeViewModel(
     private val storageInfo: StorageInfoProvider,
     private val junkRepository: JunkRepository,
     trashRepository: TrashRepository,
+    chatMediaRepository: ChatMediaRepository,
+    photoRepository: PhotoRepository,
 ) : ViewModel() {
 
     private val storage = MutableStateFlow(storageInfo.read())
@@ -50,7 +59,8 @@ class HomeViewModel(
         storage,
         junkBytes,
         trashRepository.entries,
-    ) { scan, storage, junk, trash ->
+        combine(chatMediaRepository.state, photoRepository.state, ::Pair),
+    ) { scan, storage, junk, trash, (chat, photos) ->
         HomeUiState(
             storage = storage,
             isScanning = scan.isScanning,
@@ -60,6 +70,9 @@ class HomeViewModel(
             junkBytes = junk,
             trashBytes = trash.sumOf { it.size },
             trashItems = trash.size,
+            chatMediaBytes = chat.report?.totalSize,
+            similarPhotoGroups = photos.report?.similar?.size,
+            similarExtraBytes = photos.report?.similar.orEmpty().sumOf { g -> g.drop(1).sumOf { it.size } },
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 

@@ -18,10 +18,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Radar
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Storage
@@ -88,8 +90,11 @@ fun HomeScreen(
             item { ScanCard(state, viewModel::startScan, viewModel::cancelScan) }
             if (state.summary != null && !state.isScanning) {
                 item { FreeableCard(state, onOpenRoute) }
+                item { PhotosAndChatsCard(state, onOpenRoute) }
                 item { CategoriesCard(state) }
                 item { TopFoldersCard(state) { onOpenRoute(Routes.SPACE_MAP) } }
+            } else if (!state.isScanning) {
+                item { PhotosAndChatsCard(state, onOpenRoute) }
             }
         }
     }
@@ -203,6 +208,28 @@ private fun FreeableCard(state: HomeUiState, onOpenRoute: (String) -> Unit) {
         if (state.trashItems > 0) {
             ShortcutRow(Icons.Outlined.DeleteOutline, "Declutter trash", "${Format.bytes(state.trashBytes)} · ${Format.plural(state.trashItems, "item")}") { onOpenRoute(Routes.TRASH) }
         }
+    }
+}
+
+@Composable
+private fun PhotosAndChatsCard(state: HomeUiState, onOpenRoute: (String) -> Unit) {
+    SectionCard {
+        Text("Photos & chats", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(4.dp))
+        ShortcutRow(
+            Icons.Outlined.PhotoLibrary,
+            "Similar & blurry photos",
+            when (val groups = state.similarPhotoGroups) {
+                null -> "Find burst shots and near-identical pictures"
+                0 -> "No similar photos"
+                else -> "${Format.plural(groups, "group")} · ${Format.bytes(state.similarExtraBytes)} in extra shots"
+            },
+        ) { onOpenRoute(Routes.SIMILAR_PHOTOS) }
+        ShortcutRow(
+            Icons.AutoMirrored.Outlined.Chat,
+            "WhatsApp & Telegram media",
+            state.chatMediaBytes?.let { Format.bytes(it) } ?: "Videos, photos and voice notes from chats",
+        ) { onOpenRoute(Routes.CHAT_MEDIA) }
     }
 }
 
