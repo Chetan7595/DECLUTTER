@@ -1,0 +1,197 @@
+name: Release
+
+# Push a tag like v0.4.0 to build the signed APK and the Windows installer and
+# publish them as a GitHub release. The tag must match the version in both apps.
+#
+# - Release notes come from docs/releases/<tag>.md if that file exists,
+#   otherwise GitHub writes them from the merged pull requests.
+# - A tag with a suffix (v0.4.0-rc.1) is published as a pre-release.
+# - A tag containing "-test" (v0.4.0-test.1) builds and checks everything but
+#   publishes nothing; the files are kept as workflow artifacts for 7 days.
+#
+# The signing key lives in the "release" environment, which only v* tags can use.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+
+env:
+  # SHA-256 of the certificate every Declutter APK so far was signed with.
+  # Android refuses to update an install signed with a different key.
+  EXPECTED_CERT: 6c5ee0c3e1fc1359d94d57df4275215fa8a7fa0dfedfc54b91d837b05d93c01c
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - &checkout
+        # actions/checkout can't fetch from a SHA-256 repository yet, so check out with git directly.
+        name: Check out
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init --quiet --object-format=sha256 .
+          git remote add origin "https://github.com/${{ github.repository }}.git"
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          git -c http.extraheader="AUTHORIZATION: basic $auth" fetch --quiet --depth=1 origin "${{ github.ref }}"
+          git checkout --quiet --detach FETCH_HEAD
+          git log -1 --oneline
+
+      - name: Tag matches the app versions
+        id: version
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          version="${tag%%-*}"
+          android=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' android/app/build.gradle.kts)
+          package=$(jq -r .version desktop/package.json)
+          tauri=$(jq -r .version desktop/src-tauri/tauri.conf.json)
+          cargo=$(sed -n 's/^version = "\(.*\)"/\1/p' desktop/src-tauri/Cargo.toml | head -1)
+          echo "tag $version - android $android, package.json $package, tauri $tauri, Cargo $cargo"
+          for v in "$android" "$package" "$tauri" "$cargo"; do
+            if [ "$v" != "$version" ]; then
+              echo "::error::Tag $GITHUB_REF_NAME doesn't match the app version $v. Bump the versions first."
+              exit 1
+            fi
+          done
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  android:
+    needs: check
+    runs-on: ubuntu-latest
+    environment: release
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - *checkout
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          trim() { printf '%s' "$1" | tr -d '\r\n'; }
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d -i > "$RUNNER_TEMP/release.jks"
+          {
+            echo "storeFile=$RUNNER_TEMP/release.jks"
+            echo "storePassword=$(trim "$STORE_PASSWORD")"
+            echo "keyAlias=$(trim "$KEY_ALIAS")"
+            echo "keyPassword=$(trim "$KEY_PASSWORD")"
+          } > keystore.properties
+
+      - name: Unit tests
+        run: ./gradlew testDebugUnitTest
+
+      - name: Build signed APK
+        run: ./gradlew assembleRelease
+
+      - name: Check signature and version
+        run: |
+          apk=app/build/outputs/apk/release/app-release.apk
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$tools/apksigner" verify --print-certs "$apk" | tee signers.txt
+          grep -q "SHA-256 digest: $EXPECTED_CERT" signers.txt || { echo "::error::APK is not signed with the Declutter release key"; exit 1; }
+          "$tools/aapt" dump badging "$apk" | grep -q "versionName='${{ needs.check.outputs.version }}'" || { echo "::error::APK version mismatch"; exit 1; }
+          mkdir -p ../dist
+          cp "$apk" "../dist/Declutter-${{ needs.check.outputs.version }}-android.apk"
+
+      - name: Remove signing key
+        if: always()
+        run: rm -f keystore.properties "$RUNNER_TEMP/release.jks"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: dist/*.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  windows:
+    needs: check
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: desktop
+    steps:
+      - *checkout
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri
+
+      - name: Install packages
+        run: npm ci
+
+      - name: Rust tests
+        working-directory: desktop/src-tauri
+        run: cargo test --lib
+
+      - name: Build installer
+        run: npx tauri build
+
+      - name: Collect installer
+        run: |
+          mkdir -p ../dist
+          cp src-tauri/target/release/bundle/nsis/Declutter_${{ needs.check.outputs.version }}_x64-setup.exe ../dist/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/*.exe
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: [check, android, windows]
+    if: ${{ !contains(github.ref_name, '-test') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - *checkout
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          ls -l dist
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "Release $TAG exists; replacing its files."
+            gh release upload "$TAG" dist/* --clobber --repo "$GITHUB_REPOSITORY"
+            exit 0
+          fi
+          notes=(--generate-notes)
+          [ -f "docs/releases/$TAG.md" ] && notes=(--notes-file "docs/releases/$TAG.md")
+          pre=()
+          [[ "$TAG" == *-* ]] && pre=(--prerelease)
+          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --title "Declutter ${TAG#v}" --verify-tag "${notes[@]}" "${pre[@]}"
