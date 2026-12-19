@@ -12,6 +12,7 @@ Built with Tauri 2 (Rust backend) and React + TypeScript + Tailwind (interface).
 - **Duplicates**: files with identical contents (size, then the first 64 KB, then a full BLAKE3 hash).
 - **Projects & folders**: build output of coding projects you haven't touched for 90+ days (`node_modules`, Rust `target`, Gradle `build`, .NET `bin`/`obj`, `.next`, `.angular`), and empty folders.
 - **History**: every cleanup and how much space it freed.
+- **Settings**: a low-storage alert. Windows Task Scheduler runs a quick check once a day (no scan, no window) and shows a notification when a fixed drive drops below 5–20% free. Turning it off, or uninstalling, removes the task.
 
 ## Safety
 
@@ -39,10 +40,11 @@ npm run tauri build    # make an installer in src-tauri/target/release/bundle
 
 ```
 src/                 React interface
-  pages/             Home, SpaceMap, Cleanup, Files, Duplicates, Projects, History
+  pages/             Home, SpaceMap, Cleanup, Files, Duplicates, Projects, History, Settings
   api.ts             typed calls into Rust (demo data in a plain browser)
 src-tauri/src/
   scanner.rs         one-pass disk walk: folder sizes, categories, big files
+  alerts.rs          low-storage check, notifications, Task Scheduler (with tests)
   devjunk.rs         project build folders and empty folders (with tests)
   junk.rs            junk locations and cleaning
   duplicates.rs      duplicate detection

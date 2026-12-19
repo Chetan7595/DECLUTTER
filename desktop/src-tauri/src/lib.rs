@@ -1,3 +1,4 @@
+mod alerts;
 mod devjunk;
 mod duplicates;
 mod junk;
@@ -342,6 +343,58 @@ async fn remove_empty_folders(app: AppHandle, paths: Vec<String>) -> Result<Clea
     Ok(finish_folder_removal(&app, &r, "Removed empty folders", true))
 }
 
+// ---------- low-storage alerts ----------
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AlertsView {
+    settings: alerts::AlertSettings,
+    task_scheduled: bool,
+    drives: Vec<alerts::DriveSpace>,
+}
+
+fn alerts_view() -> Result<AlertsView, String> {
+    let dir = alerts::data_dir().ok_or("no app data folder")?;
+    Ok(AlertsView { settings: alerts::load(&dir), task_scheduled: alerts::task_exists(), drives: alerts::drives() })
+}
+
+#[tauri::command]
+async fn get_alerts() -> Result<AlertsView, String> {
+    tauri::async_runtime::spawn_blocking(alerts_view).await.map_err(|e| e.to_string())?
+}
+
+/// Saves the settings and adds or removes the daily Task Scheduler task to match.
+#[tauri::command]
+async fn set_alerts(low_storage: bool, threshold_percent: u32) -> Result<AlertsView, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = alerts::data_dir().ok_or("no app data folder")?;
+        let mut s = alerts::load(&dir);
+        s.low_storage = low_storage;
+        s.threshold_percent = threshold_percent.clamp(1, 50);
+        alerts::save(&dir, &s)?;
+        if low_storage {
+            alerts::register_task()?;
+            // Check once now, so a new alert level takes effect today.
+            alerts::run_check();
+        } else {
+            alerts::unregister_task()?;
+        }
+        alerts_view()
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn test_notification() -> Result<(), String> {
+    alerts::notify("Notifications work", "Declutter will tell you here when a drive is almost full.")
+}
+
+/// `declutter.exe --check-storage`: see [`alerts::run_check`].
+pub fn check_storage() -> i32 {
+    alerts::run_check()
+}
+
 #[tauri::command]
 fn recycle_bin_info() -> RecycleBinInfo {
     #[cfg(windows)]
@@ -457,6 +510,9 @@ pub fn run() {
             find_empty_folders,
             remove_dev_folders,
             remove_empty_folders,
+            get_alerts,
+            set_alerts,
+            test_notification,
             recycle_bin_info,
             empty_recycle_bin,
             show_in_explorer,
@@ -501,6 +557,16 @@ mod live_tests {
         for j in junk::scan_all() {
             println!("  {:<30} {:>8} MB {:>7} files", j.name, j.size / 1_048_576, j.files);
         }
+    }
+
+    #[test]
+    #[ignore = "shows a real Windows notification; run with cargo test -- --ignored"]
+    fn notification_live() {
+        let drives = alerts::drives();
+        for d in &drives {
+            println!("  {} {} of {} GB free, removable {}", d.mount, d.free >> 30, d.total >> 30, d.removable);
+        }
+        alerts::notify("Declutter test", "This is a test notification from the developer build.").unwrap();
     }
 
     #[test]

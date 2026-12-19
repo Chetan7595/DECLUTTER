@@ -102,6 +102,25 @@ export interface EmptyFolder {
   modified: number;
 }
 
+export interface AlertSettings {
+  lowStorage: boolean;
+  thresholdPercent: number;
+  lastAlertAt: number;
+}
+
+export interface DriveSpace {
+  mount: string;
+  total: number;
+  free: number;
+  removable: boolean;
+}
+
+export interface AlertsView {
+  settings: AlertSettings;
+  taskScheduled: boolean;
+  drives: DriveSpace[];
+}
+
 export interface HistoryEntry {
   time: number;
   action: string;
@@ -145,6 +164,9 @@ export const api = {
   emptyFolders: () => call<EmptyFolder[]>("find_empty_folders"),
   removeDevFolders: (paths: string[]) => call<CleanResult>("remove_dev_folders", { paths }),
   removeEmptyFolders: (paths: string[]) => call<CleanResult>("remove_empty_folders", { paths }),
+  alerts: () => call<AlertsView>("get_alerts"),
+  setAlerts: (lowStorage: boolean, thresholdPercent: number) => call<AlertsView>("set_alerts", { lowStorage, thresholdPercent }),
+  testNotification: () => call<void>("test_notification"),
   recycleBin: () => call<{ size: number; items: number }>("recycle_bin_info"),
   emptyRecycleBin: () => call<void>("empty_recycle_bin"),
   showInExplorer: (path: string) => call<void>("show_in_explorer", { path }),
