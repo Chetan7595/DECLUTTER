@@ -110,12 +110,15 @@ function summary() {
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** Free space on the demo C: drive; grows when the demo "removes" files. */
+let demoFreeC = 61 * GB;
+
 export async function mockCall(cmd: string, args: any = {}): Promise<unknown> {
   await wait(120);
   switch (cmd) {
     case "get_drives":
       return [
-        { name: "Windows", mount: "C:\\", total: 476 * GB, free: 61 * GB, fileSystem: "NTFS", removable: false },
+        { name: "Windows", mount: "C:\\", total: 476 * GB, free: demoFreeC, fileSystem: "NTFS", removable: false },
         { name: "Data", mount: "D:\\", total: 931 * GB, free: 402 * GB, fileSystem: "NTFS", removable: false },
       ];
     case "start_scan": {
@@ -224,7 +227,30 @@ export async function mockCall(cmd: string, args: any = {}): Promise<unknown> {
     case "clean_junk":
     case "recycle_files":
       await wait(700);
+      // Only permanent removals free space; the Recycle Bin keeps it.
+      if (cmd !== "recycle_files") demoFreeC += 2.4 * GB;
       return { removed: 42, failed: 1, freed: 2.4 * GB };
+    case "get_trend": {
+      const today = Math.floor(Date.now() / 86_400_000);
+      const out = [];
+      for (let i = 29; i >= 0; i--) {
+        const c = 75 * GB - (29 - i) * 0.55 * GB + (i < 12 ? 9 * GB : 0);
+        out.push({ day: today - i, mount: "C:\\", free: i === 0 ? demoFreeC : c, total: 476 * GB });
+        out.push({ day: today - i, mount: "D:\\", free: 410 * GB - (29 - i) * 0.3 * GB, total: 931 * GB });
+      }
+      return out;
+    }
+    case "preview_file": {
+      const name: string = args.path ?? "";
+      if (/\.(jpe?g|png|gif|webp)$/i.test(name)) {
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="420"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3b82f6"/><stop offset="1" stop-color="#06b6d4"/></linearGradient></defs><rect width="640" height="420" fill="url(#g)"/><circle cx="500" cy="110" r="52" fill="#fde68a"/><path d="M0 330 L170 200 L300 300 L420 210 L640 360 L640 420 L0 420Z" fill="#0f766e"/></svg>`;
+        return { kind: "image", dataUrl: "data:image/svg+xml;base64," + btoa(svg) };
+      }
+      if (/\.(txt|log|csv|json|md)$/i.test(name)) {
+        return { kind: "text", text: "2024-03-01 10:22:13 INFO  Backup started\n2024-03-01 10:22:14 INFO  Copying 1,204 files\n2024-03-01 10:31:40 INFO  Backup finished\n", truncated: false };
+      }
+      return { kind: "none", reason: "There's no preview for this type of file." };
+    }
     case "recycle_bin_info":
       return { size: 3.2 * GB, items: 128 };
     case "get_history":

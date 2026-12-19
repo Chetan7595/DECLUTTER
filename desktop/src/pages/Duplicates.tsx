@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Copy, FolderOpen, Loader2, Search, Square } from "lucide-react";
 import { api, FileItem, on } from "../api";
 import { useStore } from "../store";
@@ -7,6 +7,8 @@ import NeedScan from "../components/NeedScan";
 import RecycleBar from "../components/RecycleBar";
 import { ago, bytes, num } from "../format";
 import type { Page } from "../App";
+import BeforeAfter from "../components/BeforeAfter";
+import { PreviewButton, PreviewModal, PreviewTarget } from "../components/Preview";
 
 // Kept between page visits so results aren't lost when switching tabs.
 let cached: { root: string; groups: FileItem[][] } | null = null;
@@ -25,6 +27,8 @@ export default function Duplicates({ go }: { go: (p: Page) => void }) {
   const { summary, scanning, cancel } = useStore();
   const { toast } = useUI();
   const [groups, setGroups] = useState<FileItem[][] | null>(cached && cached.root === summary?.root ? cached.groups : null);
+  const [preview, setPreview] = useState<PreviewTarget | null>(null);
+  const closePreview = useCallback(() => setPreview(null), []);
   const [sel, setSel] = useState<Set<string>>(() => (groups ? suggest(groups) : new Set()));
   const [running, setRunning] = useState(false);
   const [prog, setProg] = useState<[number, number]>([0, 0]);
@@ -89,6 +93,9 @@ export default function Duplicates({ go }: { go: (p: Page) => void }) {
           )
         }
       />
+
+      <BeforeAfter recycleNote />
+      <PreviewModal target={preview} onClose={closePreview} />
 
       {running ? (
         <div className="card p-8">
@@ -156,6 +163,7 @@ export default function Duplicates({ go }: { go: (p: Page) => void }) {
                       <div className="text-xs text-muted">changed {ago(f.modified)}</div>
                     </div>
                     {!sel.has(f.path) && <span className="chip bg-good/10 text-good">Keep</span>}
+                    <PreviewButton onClick={() => setPreview({ path: f.path, name: f.name, size: f.size })} />
                     <button
                       title="Show in File Explorer"
                       className="w-8 h-8 rounded-md grid place-items-center text-muted hover:text-accent hover:bg-card"

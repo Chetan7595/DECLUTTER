@@ -2,8 +2,10 @@ mod alerts;
 mod devjunk;
 mod duplicates;
 mod junk;
+mod preview;
 mod safety;
 mod scanner;
+mod trend;
 
 use junk::CleanResult;
 use scanner::{now_secs, ScanData, ScanSummary};
@@ -116,7 +118,7 @@ struct RecycleBinInfo {
 #[tauri::command]
 fn get_drives() -> Vec<Drive> {
     let disks = sysinfo::Disks::new_with_refreshed_list();
-    disks
+    let drives: Vec<Drive> = disks
         .list()
         .iter()
         .map(|d| Drive {
@@ -127,7 +129,26 @@ fn get_drives() -> Vec<Drive> {
             file_system: d.file_system().to_string_lossy().to_string(),
             removable: d.is_removable(),
         })
-        .collect()
+        .collect();
+    // Every read is also today's point of the free-space trend.
+    if let Some(dir) = alerts::data_dir() {
+        let space: Vec<alerts::DriveSpace> = drives
+            .iter()
+            .map(|d| alerts::DriveSpace { mount: d.mount.clone(), total: d.total, free: d.free, removable: d.removable })
+            .collect();
+        trend::record(&dir, &space, scanner::now_secs());
+    }
+    drives
+}
+
+#[tauri::command]
+fn get_trend() -> Vec<trend::Sample> {
+    alerts::data_dir().map(|d| trend::load(&d)).unwrap_or_default()
+}
+
+#[tauri::command]
+fn preview_file(path: String) -> preview::Preview {
+    preview::preview(Path::new(&path))
 }
 
 #[tauri::command]
@@ -497,6 +518,8 @@ pub fn run() {
         .manage(AppState::default())
         .invoke_handler(tauri::generate_handler![
             get_drives,
+            get_trend,
+            preview_file,
             start_scan,
             cancel_task,
             get_summary,
@@ -557,6 +580,30 @@ mod live_tests {
         for j in junk::scan_all() {
             println!("  {:<30} {:>8} MB {:>7} files", j.name, j.size / 1_048_576, j.files);
         }
+    }
+
+    #[test]
+    #[ignore = "reads a real file and the real drives; run with cargo test -- --ignored"]
+    fn preview_and_trend_live() {
+        // A picture of your own, e.g. DECLUTTER_PREVIEW=C:\\Users\\me\\Pictures\\photo.jpg
+        if let Ok(path) = std::env::var("DECLUTTER_PREVIEW") {
+            match preview::preview(Path::new(&path)) {
+                preview::Preview::Image { data_url } => println!("image preview: {} chars, starts {}", data_url.len(), &data_url[..40]),
+                other => panic!("expected an image preview, got {other:?}"),
+            }
+        }
+        // The trend goes to a test folder, not the app's data folder.
+        let dir = std::path::absolute("test-tmp/trend-live").unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        trend::record(&dir, &alerts::drives(), scanner::now_secs());
+        trend::record(&dir, &alerts::drives(), scanner::now_secs());
+        let samples = trend::load(&dir);
+        for s in &samples {
+            println!("day {} {} {} GB free of {} GB", s.day, s.mount, s.free >> 30, s.total >> 30);
+        }
+        assert!(!samples.is_empty(), "no fixed drives recorded");
+        let mounts: std::collections::HashSet<_> = samples.iter().map(|s| &s.mount).collect();
+        assert_eq!(mounts.len(), samples.len(), "one sample per drive per day");
     }
 
     #[test]

@@ -141,7 +141,9 @@ pub fn notify(_title: &str, _text: &str) -> Result<(), String> {
 pub fn run_check() -> i32 {
     let Some(dir) = data_dir() else { return 1 };
     let mut settings = load(&dir);
-    match decide(&settings, &drives(), now_secs()) {
+    let drives = drives();
+    crate::trend::record(&dir, &drives, now_secs());
+    match decide(&settings, &drives, now_secs()) {
         Decision::Notify(low) => {
             let (title, text) = message(&low);
             if notify(&title, &text).is_err() {

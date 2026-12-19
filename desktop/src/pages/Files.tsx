@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { FolderOpen, Search } from "lucide-react";
 import { api, FileItem } from "../api";
 import { useStore } from "../store";
@@ -7,6 +7,8 @@ import NeedScan from "../components/NeedScan";
 import RecycleBar from "../components/RecycleBar";
 import { ago, bytes, CATEGORY_COLORS, CATEGORY_SHORT, num } from "../format";
 import type { Page } from "../App";
+import BeforeAfter from "../components/BeforeAfter";
+import { PreviewButton, PreviewModal, PreviewTarget } from "../components/Preview";
 
 const MB = 1024 * 1024;
 const AGES = [
@@ -31,6 +33,8 @@ export default function Files({ go }: { go: (p: Page) => void }) {
   const [search, setSearch] = useState("");
   const [rows, setRows] = useState<FileItem[]>([]);
   const [sel, setSel] = useState<Set<string>>(new Set());
+  const [preview, setPreview] = useState<PreviewTarget | null>(null);
+  const closePreview = useCallback(() => setPreview(null), []);
 
   useEffect(() => {
     if (!summary) return;
@@ -63,6 +67,9 @@ export default function Files({ go }: { go: (p: Page) => void }) {
         title="Large & unused files"
         subtitle="Your own files only. Windows, program folders and app data are never listed."
       />
+
+      <BeforeAfter recycleNote />
+      <PreviewModal target={preview} onClose={closePreview} />
 
       <div className="flex items-center gap-3 flex-wrap mb-4">
         <div className="flex p-1 rounded-lg bg-card border border-line">
@@ -111,7 +118,7 @@ export default function Files({ go }: { go: (p: Page) => void }) {
         </Empty>
       ) : (
         <div className="card overflow-hidden">
-          <div className="grid grid-cols-[36px_1fr_110px_100px_130px_40px] items-center gap-3 px-4 h-10 text-xs font-medium text-muted border-b border-line bg-panel">
+          <div className="grid grid-cols-[36px_1fr_110px_100px_130px_72px] items-center gap-3 px-4 h-10 text-xs font-medium text-muted border-b border-line bg-panel">
             <Checkbox checked={allOn} onChange={(v) => setSel(v ? new Set(rows.map((r) => r.path)) : new Set())} />
             <span>Name</span>
             <span>Type</span>
@@ -124,7 +131,7 @@ export default function Files({ go }: { go: (p: Page) => void }) {
               <div
                 key={r.path}
                 onClick={() => toggle(r.path, !sel.has(r.path))}
-                className={`grid grid-cols-[36px_1fr_110px_100px_130px_40px] items-center gap-3 px-4 py-2.5 cursor-pointer transition ${
+                className={`grid grid-cols-[36px_1fr_110px_100px_130px_72px] items-center gap-3 px-4 py-2.5 cursor-pointer transition ${
                   sel.has(r.path) ? "bg-accent/[.07]" : "hover:bg-panel/70"
                 }`}
               >
@@ -140,16 +147,19 @@ export default function Files({ go }: { go: (p: Page) => void }) {
                 </span>
                 <span className="text-right tabular-nums font-medium">{bytes(r.size)}</span>
                 <span className="text-sm text-muted">{ago(r.lastUsed)}</span>
-                <button
-                  title="Show in File Explorer"
-                  className="w-8 h-8 rounded-md grid place-items-center text-muted hover:text-accent hover:bg-card"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    api.showInExplorer(r.path);
-                  }}
-                >
-                  <FolderOpen size={16} />
-                </button>
+                <span className="flex">
+                  <PreviewButton onClick={() => setPreview({ path: r.path, name: r.name, size: r.size })} />
+                  <button
+                    title="Show in File Explorer"
+                    className="w-8 h-8 rounded-md grid place-items-center text-muted hover:text-accent hover:bg-card"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      api.showInExplorer(r.path);
+                    }}
+                  >
+                    <FolderOpen size={16} />
+                  </button>
+                </span>
               </div>
             ))}
           </div>
