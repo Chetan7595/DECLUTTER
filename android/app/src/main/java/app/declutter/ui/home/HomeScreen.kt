@@ -23,6 +23,7 @@ import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Radar
 import androidx.compose.material.icons.outlined.Schedule
@@ -217,7 +218,7 @@ private fun FreeableCard(state: HomeUiState, onOpenRoute: (String) -> Unit) {
 @Composable
 private fun PhotosAndChatsCard(state: HomeUiState, onOpenRoute: (String) -> Unit) {
     SectionCard {
-        Text("Photos & chats", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Photos, chats & apps", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(4.dp))
         ShortcutRow(
             Icons.Outlined.PhotoLibrary,
@@ -233,6 +234,11 @@ private fun PhotosAndChatsCard(state: HomeUiState, onOpenRoute: (String) -> Unit
             "WhatsApp & Telegram media",
             state.chatMediaBytes?.let { Format.bytes(it) } ?: "Videos, photos and voice notes from chats",
         ) { onOpenRoute(Routes.CHAT_MEDIA) }
+        ShortcutRow(
+            Icons.Outlined.Apps,
+            "App storage",
+            "Which apps use the most space and cache",
+        ) { onOpenRoute(Routes.APPS) }
     }
 }
 
