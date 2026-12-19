@@ -121,6 +121,19 @@ export interface AlertsView {
   drives: DriveSpace[];
 }
 
+export interface TrendSample {
+  /** Days since 1970-01-01 (UTC). */
+  day: number;
+  mount: string;
+  free: number;
+  total: number;
+}
+
+export type Preview =
+  | { kind: "image"; dataUrl: string }
+  | { kind: "text"; text: string; truncated: boolean }
+  | { kind: "none"; reason: string };
+
 export interface HistoryEntry {
   time: number;
   action: string;
@@ -151,6 +164,8 @@ export function on<T>(event: string, cb: (payload: T) => void): Promise<() => vo
 
 export const api = {
   drives: () => call<Drive[]>("get_drives"),
+  trend: () => call<TrendSample[]>("get_trend"),
+  preview: (path: string) => call<Preview>("preview_file", { path }),
   startScan: (root: string) => call<void>("start_scan", { root }),
   cancel: () => call<void>("cancel_task"),
   summary: () => call<ScanSummary | null>("get_summary"),

@@ -5,11 +5,11 @@ Built with Tauri 2 (Rust backend) and React + TypeScript + Tailwind (interface).
 
 ## Features
 
-- **Home**: drive usage, what's using the space by file type, the biggest folders, and an estimate of the space you could free.
+- **Home**: drive usage, a 30-day free-space trend for each drive, what's using the space by file type, the biggest folders, and an estimate of the space you could free.
 - **Space map**: a treemap of folders you can click through.
-- **Junk cleanup**: temporary files, browser caches, crash reports, Windows temp files and Windows Update downloads, developer caches (npm, pip, Yarn, NuGet, Cargo, Go), old installers in Downloads, and the Recycle Bin.
-- **Large & unused files**: files not opened or changed for 3, 6, 12 or 24 months, or simply the largest ones, with filters and search.
-- **Duplicates**: files with identical contents (size, then the first 64 KB, then a full BLAKE3 hash).
+- **Junk cleanup**: temporary files, browser caches, crash reports, Windows temp files and Windows Update downloads, developer caches (npm, pip, Yarn, NuGet, Cargo, Go), old installers in Downloads, and the Recycle Bin. After cleaning, free space before and after.
+- **Large & unused files**: files not opened or changed for 3, 6, 12 or 24 months, or simply the largest ones, with filters and search. Pictures and text files can be previewed.
+- **Duplicates**: files with identical contents (size, then the first 64 KB, then a full BLAKE3 hash), with previews.
 - **Projects & folders**: build output of coding projects you haven't touched for 90+ days (`node_modules`, Rust `target`, Gradle `build`, .NET `bin`/`obj`, `.next`, `.angular`), and empty folders.
 - **History**: every cleanup and how much space it freed.
 - **Settings**: a low-storage alert. Windows Task Scheduler runs a quick check once a day (no scan, no window) and shows a notification when a fixed drive drops below 5–20% free. Turning it off, or uninstalling, removes the task.
@@ -45,6 +45,8 @@ src/                 React interface
 src-tauri/src/
   scanner.rs         one-pass disk walk: folder sizes, categories, big files
   alerts.rs          low-storage check, notifications, Task Scheduler (with tests)
+  trend.rs           free space per drive, one sample a day (with tests)
+  preview.rs         read-only picture and text previews (with tests)
   devjunk.rs         project build folders and empty folders (with tests)
   junk.rs            junk locations and cleaning
   duplicates.rs      duplicate detection

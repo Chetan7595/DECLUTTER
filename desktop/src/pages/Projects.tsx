@@ -6,6 +6,7 @@ import { Checkbox, Empty, PageHeader, useUI } from "../components/ui";
 import NeedScan from "../components/NeedScan";
 import { ago, bytes, num } from "../format";
 import type { Page } from "../App";
+import BeforeAfter from "../components/BeforeAfter";
 
 type Tab = "build" | "empty";
 const IDLE_DAYS = 90;
@@ -119,6 +120,8 @@ export default function Projects({ go }: { go: (p: Page) => void }) {
           </button>
         }
       />
+
+      <BeforeAfter recycleNote={tab === "empty"} />
 
       <div className="flex gap-2 mb-4">
         {([

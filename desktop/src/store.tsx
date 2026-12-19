@@ -8,6 +8,8 @@ interface Store {
   progress: ScanProgress | null;
   /** Bumps after anything is deleted so pages reload their lists. */
   version: number;
+  /** Drives just before and after the last removal, for the before/after card. */
+  lastChange: { at: number; before: Drive[]; after: Drive[] } | null;
   startScan: (root: string) => Promise<void>;
   cancel: () => void;
   changed: () => void;
@@ -22,6 +24,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [scanning, setScanning] = useState(false);
   const [progress, setProgress] = useState<ScanProgress | null>(null);
   const [version, setVersion] = useState(0);
+  const [lastChange, setLastChange] = useState<Store["lastChange"]>(null);
 
   const loadDrives = useCallback(() => api.drives().then(setDrives).catch(() => {}), []);
 
@@ -55,11 +58,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const changed = () => {
     setVersion((v) => v + 1);
     api.summary().then((s) => s && setSummary(s));
-    loadDrives();
+    const before = drives;
+    api
+      .drives()
+      .then((after) => {
+        setDrives(after);
+        setLastChange({ at: Date.now(), before, after });
+      })
+      .catch(() => {});
   };
 
   return (
-    <Ctx.Provider value={{ drives, summary, scanning, progress, version, startScan, cancel: () => api.cancel(), changed }}>
+    <Ctx.Provider value={{ drives, summary, scanning, progress, version, lastChange, startScan, cancel: () => api.cancel(), changed }}>
       {children}
     </Ctx.Provider>
   );

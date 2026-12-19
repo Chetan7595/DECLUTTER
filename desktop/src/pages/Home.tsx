@@ -6,6 +6,7 @@ import { useStore } from "../store";
 import { Bar, PageHeader, useUI } from "../components/ui";
 import { bytes, CATEGORY_COLORS, num } from "../format";
 import type { Page } from "../App";
+import TrendCard from "../components/TrendCard";
 
 export default function Home({ go }: { go: (p: Page) => void }) {
   const { drives, summary, scanning, progress, startScan, cancel, version } = useStore();
@@ -71,6 +72,8 @@ export default function Home({ go }: { go: (p: Page) => void }) {
           );
         })}
       </div>
+
+      <TrendCard />
 
       {scanning && (
         <div className="card p-6 mb-6 animate-rise">

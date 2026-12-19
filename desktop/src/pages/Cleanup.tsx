@@ -4,6 +4,7 @@ import { api, JunkCategory } from "../api";
 import { useStore } from "../store";
 import { Checkbox, PageHeader, useUI } from "../components/ui";
 import { bytes, num } from "../format";
+import BeforeAfter from "../components/BeforeAfter";
 
 export default function Cleanup() {
   const { changed, version } = useStore();
@@ -81,6 +82,8 @@ export default function Cleanup() {
           </button>
         }
       />
+
+      <BeforeAfter />
 
       {!cats ? (
         <div className="card p-16 grid place-items-center text-muted">
