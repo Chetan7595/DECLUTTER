@@ -1,16 +1,17 @@
 import { useEffect, useState } from "react";
-import { Braces, Copy, FileClock, History as HistoryIcon, LayoutDashboard, Map, Monitor, Moon, Sparkles, Sun } from "lucide-react";
+import { Braces, Copy, FileClock, History as HistoryIcon, LayoutDashboard, Map, Monitor, Moon, Settings as SettingsIcon, Sparkles, Sun } from "lucide-react";
 import Home from "./pages/Home";
 import SpaceMap from "./pages/SpaceMap";
 import Cleanup from "./pages/Cleanup";
 import Files from "./pages/Files";
 import Duplicates from "./pages/Duplicates";
 import Projects from "./pages/Projects";
+import Settings from "./pages/Settings";
 import History from "./pages/History";
 import { useStore } from "./store";
 import { isDesktop } from "./api";
 
-export type Page = "home" | "map" | "cleanup" | "files" | "dupes" | "projects" | "history";
+export type Page = "home" | "map" | "cleanup" | "files" | "dupes" | "projects" | "history" | "settings";
 
 const NAV: { id: Page; label: string; icon: typeof Map }[] = [
   { id: "home", label: "Home", icon: LayoutDashboard },
@@ -20,6 +21,7 @@ const NAV: { id: Page; label: string; icon: typeof Map }[] = [
   { id: "dupes", label: "Duplicates", icon: Copy },
   { id: "projects", label: "Projects & folders", icon: Braces },
   { id: "history", label: "History", icon: HistoryIcon },
+  { id: "settings", label: "Settings", icon: SettingsIcon },
 ];
 
 type Theme = "system" | "light" | "dark";
@@ -125,6 +127,7 @@ export default function App() {
           {page === "dupes" && <Duplicates go={setPage} />}
           {page === "projects" && <Projects go={setPage} />}
           {page === "history" && <History />}
+          {page === "settings" && <Settings />}
         </div>
       </main>
     </div>

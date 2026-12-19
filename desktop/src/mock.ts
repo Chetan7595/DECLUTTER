@@ -5,6 +5,7 @@ const GB = 1024 ** 3;
 const MB = 1024 ** 2;
 const now = Math.floor(Date.now() / 1000);
 const day = 86400;
+let alerts = { lowStorage: false, thresholdPercent: 10, lastAlertAt: 0 };
 
 const listeners: Record<string, ((p: unknown) => void)[]> = {};
 function emit(event: string, payload: unknown) {
@@ -193,6 +194,24 @@ export async function mockCall(cmd: string, args: any = {}): Promise<unknown> {
         mk("D:\\Projects\\declutter", "node_modules", "Node.js", "npm install", 380 * MB, 41_000, 2),
       ].sort((a, b) => b.size - a.size);
     }
+    case "get_alerts":
+    case "set_alerts": {
+      if (cmd === "set_alerts") {
+        await wait(400);
+        alerts = { ...alerts, lowStorage: Boolean(args?.lowStorage), thresholdPercent: Number(args?.thresholdPercent) };
+      }
+      return {
+        settings: alerts,
+        taskScheduled: alerts.lowStorage,
+        drives: [
+          { mount: "C:\\", total: 476 * GB, free: 38 * GB, removable: false },
+          { mount: "D:\\", total: 931 * GB, free: 412 * GB, removable: false },
+          { mount: "E:\\", total: 58 * GB, free: 2 * GB, removable: true },
+        ],
+      };
+    }
+    case "test_notification":
+      return null;
     case "find_empty_folders":
       await wait(200);
       return [
