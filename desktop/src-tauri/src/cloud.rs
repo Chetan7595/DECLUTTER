@@ -312,4 +312,15 @@ mod tests {
         }
         println!("{} big local files, biggest {} MB", o.files.len(), o.files.first().map_or(0, |f| f.size >> 20));
     }
+
+    /// Changes a real file: makes the one file in DECLUTTER_ONLINE_ONLY_TEST
+    /// online-only. Undo with `attrib -U "<file>"` and opening the file.
+    #[test]
+    #[ignore = "changes a real OneDrive file; set DECLUTTER_ONLINE_ONLY_TEST and run with -- --ignored"]
+    fn live_make_one_file_online_only() {
+        let Ok(path) = std::env::var("DECLUTTER_ONLINE_ONLY_TEST") else { return };
+        let r = make_online_only(roots(), &[path]);
+        println!("done {} ({} bytes), failed {}", r.done, r.bytes, r.failed);
+        assert_eq!((r.done, r.failed), (1, 0));
+    }
 }
