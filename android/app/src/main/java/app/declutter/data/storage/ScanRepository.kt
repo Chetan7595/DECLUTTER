@@ -52,6 +52,13 @@ class ScanRepository(
         }
     }
 
+    /** Scans (or joins the scan already running) and returns the result. */
+    suspend fun scanAndWait(): ScanResult? {
+        startScan()
+        job?.join()
+        return _state.value.result
+    }
+
     fun cancelScan() {
         job?.cancel()
     }

@@ -16,6 +16,9 @@
         android:maxSdkVersion="29"
         tools:ignore="ScopedStorage" />
 
+    <!-- Android 13+: low-storage and weekly clean-up notifications. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <application
         android:name=".DeclutterApp"
         android:allowBackup="false"

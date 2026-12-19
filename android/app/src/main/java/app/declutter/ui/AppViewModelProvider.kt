@@ -5,6 +5,7 @@ import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import app.declutter.DeclutterApp
+import app.declutter.data.alerts.AlertScheduler
 import app.declutter.ui.chatmedia.ChatMediaViewModel
 import app.declutter.ui.cleanup.CleanupViewModel
 import app.declutter.ui.duplicates.DuplicatesViewModel
@@ -12,6 +13,7 @@ import app.declutter.ui.files.FilesViewModel
 import app.declutter.ui.history.HistoryViewModel
 import app.declutter.ui.home.HomeViewModel
 import app.declutter.ui.photos.SimilarPhotosViewModel
+import app.declutter.ui.settings.SettingsViewModel
 import app.declutter.ui.spacemap.SpaceMapViewModel
 import app.declutter.ui.trash.TrashViewModel
 
@@ -43,6 +45,11 @@ object AppViewModelProvider {
         initializer {
             val c = app().container
             ChatMediaViewModel(c.chatMediaRepository, c.moveToTrash, c.fileOpener)
+        }
+        initializer {
+            val app = app()
+            val c = app.container
+            SettingsViewModel(c.alertSettings, c.storageInfo, c.storageNotifier) { AlertScheduler.sync(app, it, checkNow = true) }
         }
         initializer {
             val c = app().container
