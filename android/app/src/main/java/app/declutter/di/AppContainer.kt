@@ -10,6 +10,9 @@ import app.declutter.data.chat.ChatMediaRepository
 import app.declutter.data.chat.ChatMediaScanner
 import app.declutter.data.history.HistoryRepository
 import app.declutter.data.junk.JunkRepository
+import app.declutter.data.link.LinkIdentity
+import app.declutter.data.link.PhoneLinkServer
+import app.declutter.data.link.PhoneMedia
 import app.declutter.data.photos.BitmapPhotoDecoder
 import app.declutter.data.photos.PhotoAnalyzer
 import app.declutter.data.photos.PhotoRepository
@@ -94,6 +97,9 @@ class AppContainer(context: Context) {
     }
 
     val moveToTrash = MoveToTrashUseCase(trashRepository, scanRepository, historyRepository)
+    val phoneLink = PhoneLinkServer(appContext, LinkIdentity(), PhoneMedia(appContext), storageInfo::read) { paths, action ->
+        moveToTrash(paths, action)
+    }
     val cleanJunk = CleanJunkUseCase(junkRepository, historyRepository)
     val emptyTrash = EmptyTrashUseCase(trashRepository, historyRepository)
 }

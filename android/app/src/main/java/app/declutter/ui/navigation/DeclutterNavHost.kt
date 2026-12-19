@@ -35,6 +35,7 @@ import app.declutter.ui.duplicates.DuplicatesScreen
 import app.declutter.ui.files.FilesScreen
 import app.declutter.ui.history.HistoryScreen
 import app.declutter.ui.home.HomeScreen
+import app.declutter.ui.link.LinkScreen
 import app.declutter.ui.photos.SimilarPhotosScreen
 import app.declutter.ui.settings.SettingsScreen
 import app.declutter.ui.spacemap.SpaceMapScreen
@@ -53,6 +54,7 @@ object Routes {
     const val CHAT_MEDIA = "chat_media"
     const val SIMILAR_PHOTOS = "similar_photos"
     const val APPS = "apps"
+    const val PC_LINK = "pc_link"
 }
 
 private data class TopLevel(val route: String, val label: String, val icon: ImageVector)
@@ -116,6 +118,7 @@ fun DeclutterNavHost() {
                 composable(Routes.CHAT_MEDIA) { ChatMediaScreen(onBack = { navController.popBackStack() }) }
                 composable(Routes.SIMILAR_PHOTOS) { SimilarPhotosScreen(onBack = { navController.popBackStack() }) }
                 composable(Routes.APPS) { AppsScreen(onBack = { navController.popBackStack() }) }
+                composable(Routes.PC_LINK) { LinkScreen(onBack = { navController.popBackStack() }) }
             }
         }
     }

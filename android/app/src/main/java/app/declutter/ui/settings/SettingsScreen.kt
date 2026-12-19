@@ -184,7 +184,7 @@ fun SettingsScreen(
             UpdatesCard()
 
             Text(
-                "Your files never leave your phone. Declutter only goes online for the update check above, if it's on.",
+                "Your files only leave your phone when you send them to your own PC with Connect to PC. Otherwise Declutter only goes online for the update check above, if it's on.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 4.dp),

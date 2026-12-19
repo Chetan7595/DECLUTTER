@@ -73,7 +73,7 @@ fun PermissionScreen(onGranted: () -> Unit) {
             "Scanning only reads your files.",
             "Nothing is removed until you choose it.",
             "Removed files go to Declutter's trash for 30 days.",
-            "Nothing leaves your phone: no account, no tracking.",
+            "No account, no tracking. Files only leave your phone if you send them to your own PC.",
         ).forEach { point ->
             Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))

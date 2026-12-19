@@ -60,7 +60,7 @@ fun Thumbnail(path: String, modifier: Modifier = Modifier) {
 }
 
 /** Memory cache of decoded thumbnails, sized to an eighth of the app's memory. */
-private object ThumbnailCache {
+internal object ThumbnailCache {
     private const val TARGET = 240
 
     private val cache = object : LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 8).toInt()) {

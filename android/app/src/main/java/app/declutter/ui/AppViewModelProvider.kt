@@ -16,6 +16,7 @@ import app.declutter.ui.home.HomeViewModel
 import app.declutter.ui.photos.SimilarPhotosViewModel
 import app.declutter.ui.settings.SettingsViewModel
 import app.declutter.ui.spacemap.SpaceMapViewModel
+import app.declutter.ui.link.LinkViewModel
 import app.declutter.ui.trash.TrashViewModel
 import app.declutter.ui.update.UpdateViewModel
 
@@ -61,6 +62,7 @@ object AppViewModelProvider {
             SimilarPhotosViewModel(c.photoRepository, c.moveToTrash, c.fileOpener)
         }
         initializer { UpdateViewModel(app().container.updates) }
+        initializer { LinkViewModel(app().container.phoneLink) }
         initializer { AppsViewModel(app().container.appStorage) }
     }
 }

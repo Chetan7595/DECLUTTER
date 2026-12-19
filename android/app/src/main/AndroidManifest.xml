@@ -16,8 +16,10 @@
         android:maxSdkVersion="29"
         tools:ignore="ScopedStorage" />
 
-    <!-- Only for the update check (Settings > Check for new versions), which asks GitHub for the latest release. -->
+    <!-- The update check (asks GitHub for the latest release) and Connect to PC (local network only). -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Connect to PC: shows the phone's Wi-Fi address. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <!-- Android 13+: low-storage and weekly clean-up notifications. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
