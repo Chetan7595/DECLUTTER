@@ -13,6 +13,7 @@ Find what's filling your phone and clean it up safely. Native Kotlin app built w
 | **Duplicates** | Identical files found by content (SHA-256), with "keep oldest" selection. Hashes are remembered, so searching again only reads new or changed files |
 | **Similar photos** | Burst shots and near-identical pictures grouped by a perceptual hash, with the sharpest one suggested to keep; possibly blurry camera photos on a second tab |
 | **Chat media** | WhatsApp, WhatsApp Business and Telegram photos, videos, voice notes, documents and viewed statuses, filtered by app and type, with "select 3+ months old" |
+| **App storage** | Every app's size, data and cache, biggest first, with the apps worth clearing. Tap one to open its settings and clear the cache (Android lets only you do that). Needs Usage access, which Declutter asks for |
 | **Trash** | Everything Declutter removes waits here for 30 days and can be restored |
 | **History** | Every clean-up and restore, plus total space freed |
 | **Settings** | Low storage alert (checked daily, at 5–20% free), an optional weekly clean-up reminder that scans in the background and says how much you could free, System/Light/Dark theme, a button to add the widget, and an update check |
@@ -80,6 +81,7 @@ app/src/main/java/app/declutter/
 │   ├── model/               Plain data classes (no Android imports)
 │   └── usecase/             Move to trash, clean junk, empty trash (+ history logging)
 ├── data/
+│   ├── apps/                AppStorageRepository (app sizes via StorageStatsManager)
 │   ├── storage/             SafetyRules, StorageScanner, ScanResult, ScanRepository, DuplicateFinder, StorageHistoryRepository
 │   ├── junk/                JunkRepository
 │   ├── trash/               TrashRepository (own recycle bin with JSON index)

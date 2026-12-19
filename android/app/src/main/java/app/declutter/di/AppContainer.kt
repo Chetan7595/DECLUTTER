@@ -5,6 +5,7 @@ import android.media.MediaScannerConnection
 import android.os.Environment
 import app.declutter.data.alerts.AlertSettingsRepository
 import app.declutter.data.alerts.StorageNotifier
+import app.declutter.data.apps.AppStorageRepository
 import app.declutter.data.chat.ChatMediaRepository
 import app.declutter.data.chat.ChatMediaScanner
 import app.declutter.data.history.HistoryRepository
@@ -61,6 +62,7 @@ class AppContainer(context: Context) {
     val junkRepository = JunkRepository(storageRoot, safetyRules, scanRepository, trashRepository)
     val duplicateFinder = DuplicateFinder(cacheFile = File(appContext.cacheDir, "file-hashes.json"))
     val fileOpener = FileOpener(appContext)
+    val appStorage = AppStorageRepository(appContext)
     val chatMediaRepository = ChatMediaRepository(ChatMediaScanner(storageRoot, safetyRules), applicationScope)
     val photoRepository = PhotoRepository(
         PhotoAnalyzer(storageRoot, safetyRules, BitmapPhotoDecoder(), File(appContext.cacheDir, "photo-signatures.json")),

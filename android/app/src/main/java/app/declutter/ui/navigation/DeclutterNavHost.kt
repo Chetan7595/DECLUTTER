@@ -28,6 +28,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import app.declutter.ui.apps.AppsScreen
 import app.declutter.ui.chatmedia.ChatMediaScreen
 import app.declutter.ui.cleanup.CleanupScreen
 import app.declutter.ui.duplicates.DuplicatesScreen
@@ -51,6 +52,7 @@ object Routes {
     const val SETTINGS = "settings"
     const val CHAT_MEDIA = "chat_media"
     const val SIMILAR_PHOTOS = "similar_photos"
+    const val APPS = "apps"
 }
 
 private data class TopLevel(val route: String, val label: String, val icon: ImageVector)
@@ -113,6 +115,7 @@ fun DeclutterNavHost() {
                 composable(Routes.SETTINGS) { SettingsScreen(onBack = { navController.popBackStack() }) }
                 composable(Routes.CHAT_MEDIA) { ChatMediaScreen(onBack = { navController.popBackStack() }) }
                 composable(Routes.SIMILAR_PHOTOS) { SimilarPhotosScreen(onBack = { navController.popBackStack() }) }
+                composable(Routes.APPS) { AppsScreen(onBack = { navController.popBackStack() }) }
             }
         }
     }

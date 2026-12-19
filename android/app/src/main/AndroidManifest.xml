@@ -22,6 +22,19 @@
     <!-- Android 13+: low-storage and weekly clean-up notifications. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- App storage: other apps' sizes. The user turns this on in Settings > Usage access. -->
+    <uses-permission
+        android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
+
+    <!-- App storage lists apps that have a launcher icon; no access to every installed package is needed. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
     <application
         android:name=".DeclutterApp"
         android:allowBackup="false"

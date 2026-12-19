@@ -6,6 +6,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import app.declutter.DeclutterApp
 import app.declutter.data.alerts.AlertScheduler
+import app.declutter.ui.apps.AppsViewModel
 import app.declutter.ui.chatmedia.ChatMediaViewModel
 import app.declutter.ui.cleanup.CleanupViewModel
 import app.declutter.ui.duplicates.DuplicatesViewModel
@@ -60,6 +61,7 @@ object AppViewModelProvider {
             SimilarPhotosViewModel(c.photoRepository, c.moveToTrash, c.fileOpener)
         }
         initializer { UpdateViewModel(app().container.updates) }
+        initializer { AppsViewModel(app().container.appStorage) }
     }
 }
 
