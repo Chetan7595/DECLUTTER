@@ -1,13 +1,15 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Braces, Copy, FileClock, History as HistoryIcon, LayoutDashboard, Map, Monitor, Moon, Settings as SettingsIcon, Sparkles, Sun } from "lucide-react";
 import Home from "./pages/Home";
-import SpaceMap from "./pages/SpaceMap";
-import Cleanup from "./pages/Cleanup";
-import Files from "./pages/Files";
-import Duplicates from "./pages/Duplicates";
-import Projects from "./pages/Projects";
-import Settings from "./pages/Settings";
-import History from "./pages/History";
+
+// Home opens first; the other pages load the first time they are opened.
+const SpaceMap = lazy(() => import("./pages/SpaceMap"));
+const Cleanup = lazy(() => import("./pages/Cleanup"));
+const Files = lazy(() => import("./pages/Files"));
+const Duplicates = lazy(() => import("./pages/Duplicates"));
+const Projects = lazy(() => import("./pages/Projects"));
+const Settings = lazy(() => import("./pages/Settings"));
+const History = lazy(() => import("./pages/History"));
 import { useStore } from "./store";
 import { isDesktop } from "./api";
 
@@ -120,14 +122,16 @@ export default function App() {
 
       <main className="flex-1 overflow-y-auto">
         <div className="max-w-[1100px] mx-auto px-8 py-8" key={page}>
-          {page === "home" && <Home go={setPage} />}
-          {page === "map" && <SpaceMap go={setPage} />}
-          {page === "cleanup" && <Cleanup />}
-          {page === "files" && <Files go={setPage} />}
-          {page === "dupes" && <Duplicates go={setPage} />}
-          {page === "projects" && <Projects go={setPage} />}
-          {page === "history" && <History />}
-          {page === "settings" && <Settings />}
+          <Suspense fallback={null}>
+            {page === "home" && <Home go={setPage} />}
+            {page === "map" && <SpaceMap go={setPage} />}
+            {page === "cleanup" && <Cleanup />}
+            {page === "files" && <Files go={setPage} />}
+            {page === "dupes" && <Duplicates go={setPage} />}
+            {page === "projects" && <Projects go={setPage} />}
+            {page === "history" && <History />}
+            {page === "settings" && <Settings />}
+          </Suspense>
         </div>
       </main>
     </div>

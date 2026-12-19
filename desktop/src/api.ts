@@ -1,6 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { mockCall, mockOn } from "./mock";
 
 export interface Drive {
   name: string;
@@ -154,12 +153,15 @@ export interface FileQuery {
 /** True inside the desktop app; false in a plain browser, where demo data is used. */
 export const isDesktop = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
+// Demo data is only loaded in the browser preview; the desktop app never downloads it.
+const demo = () => import("./mock");
+
 function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
-  return isDesktop ? invoke<T>(cmd, args) : (mockCall(cmd, args) as Promise<T>);
+  return isDesktop ? invoke<T>(cmd, args) : demo().then((m) => m.mockCall(cmd, args) as Promise<T>);
 }
 
 export function on<T>(event: string, cb: (payload: T) => void): Promise<() => void> {
-  return isDesktop ? listen<T>(event, (e) => cb(e.payload)) : mockOn(event, cb as (p: unknown) => void);
+  return isDesktop ? listen<T>(event, (e) => cb(e.payload)) : demo().then((m) => m.mockOn(event, cb as (p: unknown) => void));
 }
 
 export const api = {

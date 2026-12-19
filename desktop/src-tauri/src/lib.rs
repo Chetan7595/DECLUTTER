@@ -263,9 +263,16 @@ async fn find_duplicates(app: AppHandle) -> Result<Vec<Vec<FileItem>>, String> {
     let cancel = st.cancel.clone();
     let app2 = app.clone();
     let groups = tauri::async_runtime::spawn_blocking(move || {
-        duplicates::find(&files, &cancel, |done, total| {
+        // Hashes from earlier searches are reused; only new or changed files are read.
+        let dir = alerts::data_dir();
+        let mut cache = dir.as_deref().map(duplicates::HashCache::load).unwrap_or_default();
+        let groups = duplicates::find_cached(&files, &mut cache, &cancel, |done, total| {
             let _ = app2.emit("dup-progress", (done, total));
-        })
+        });
+        if let Some(dir) = &dir {
+            cache.save(dir, &files);
+        }
+        groups
     })
     .await
     .map_err(|e| e.to_string());
@@ -580,6 +587,42 @@ mod live_tests {
         for j in junk::scan_all() {
             println!("  {:<30} {:>8} MB {:>7} files", j.name, j.size / 1_048_576, j.files);
         }
+    }
+
+    /// Read-only timings for the performance work:
+    /// `DECLUTTER_BENCH=C:\\ cargo test --release --lib bench_live -- --ignored --nocapture`
+    #[test]
+    #[ignore = "slow: scans a whole drive; run with cargo test -- --ignored"]
+    fn bench_live() {
+        let root = PathBuf::from(std::env::var("DECLUTTER_BENCH").unwrap_or_else(|_| "C:\\".into()));
+        let cancel = AtomicBool::new(false);
+        let runs = if std::env::var("DECLUTTER_BENCH_JUNK_ONLY").is_ok() { 0 } else { 2 };
+        for run in 1..=runs {
+            let t = std::time::Instant::now();
+            let data = scanner::scan(&root, &cancel, |_| {});
+            let scan_ms = t.elapsed().as_millis();
+            let s = &data.summary;
+            println!(
+                "run {run}: scan {} ms - {} files, {} dirs, {} GB, {} candidates",
+                scan_ms, s.total_files, s.total_dirs, s.total_size >> 30, data.files.len()
+            );
+            let t = std::time::Instant::now();
+            let groups = duplicates::find(&data.files, &cancel, |_, _| {});
+            println!("run {run}: duplicates {} ms - {} groups", t.elapsed().as_millis(), groups.len());
+            let mut cache = duplicates::HashCache::default();
+            duplicates::find_cached(&data.files, &mut cache, &cancel, |_, _| {});
+            let t = std::time::Instant::now();
+            let again = duplicates::find_cached(&data.files, &mut cache, &cancel, |_, _| {});
+            println!("run {run}: duplicates with a warm hash cache {} ms - {} groups", t.elapsed().as_millis(), again.len());
+        }
+        for d in junk::DEFS.iter() {
+            let t = std::time::Instant::now();
+            let n = junk::collect(d).len();
+            println!("  junk {}: {} ms, {} files", d.id, t.elapsed().as_millis(), n);
+        }
+        let t = std::time::Instant::now();
+        let junk = junk::scan_all();
+        println!("junk scan {} ms - {} categories", t.elapsed().as_millis(), junk.len());
     }
 
     #[test]
