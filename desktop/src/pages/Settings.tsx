@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
-import { BellRing, CalendarClock, HardDrive, Loader2 } from "lucide-react";
+import { BellRing, CalendarClock, Download, HardDrive, Loader2, RefreshCw } from "lucide-react";
 import { AlertsView, api } from "../api";
 import { Checkbox, PageHeader, useUI } from "../components/ui";
 import { bytes } from "../format";
+import { APP_VERSION, UpdateState } from "../update";
 
 const THRESHOLDS = [5, 10, 15, 20];
 
-export default function Settings() {
+export default function Settings({ updates }: { updates: UpdateState }) {
   const { toast } = useUI();
   const [view, setView] = useState<AlertsView | null>(null);
   const [saving, setSaving] = useState(false);
@@ -50,7 +51,7 @@ export default function Settings() {
 
   return (
     <div className="animate-rise pb-16 max-w-3xl">
-      <PageHeader title="Settings" subtitle="Alerts that work even when Declutter is closed." />
+      <PageHeader title="Settings" subtitle="Alerts that work even when Declutter is closed, and updates." />
 
       <div className="card p-5">
         <label className="flex items-start gap-4 cursor-pointer">
@@ -122,6 +123,47 @@ export default function Settings() {
       <p className="text-xs text-muted mt-4 px-1">
         Turning the alert off removes the scheduled task. Uninstalling Declutter removes it too.
       </p>
+
+      <Updates u={updates} />
+    </div>
+  );
+}
+
+function Updates({ u }: { u: UpdateState }) {
+  return (
+    <div className="card p-5 mt-6">
+      <label className="flex items-start gap-4 cursor-pointer">
+        <div className="pt-1">
+          <Checkbox checked={u.enabled} onChange={u.setEnabled} />
+        </div>
+        <div className="flex-1">
+          <div className="flex items-center gap-2 font-medium">
+            <Download size={16} className="text-accent" /> Check for new versions
+          </div>
+          <div className="text-sm text-muted mt-1 leading-relaxed">
+            Once a day Declutter asks GitHub whether a newer version is out and tells you in the sidebar. Nothing about your PC or
+            your files is sent. Updates are never installed by themselves.
+          </div>
+        </div>
+      </label>
+
+      <div className="mt-4 pl-[34px] flex flex-wrap items-center gap-3 text-sm">
+        <span className="text-muted">
+          You have version {APP_VERSION}
+          {u.checkedAt && ` · last checked ${new Date(u.checkedAt).toLocaleString()}`}
+        </span>
+        {u.update ? (
+          <button className="btn-primary" onClick={() => api.openReleasePage(u.update!.url)}>
+            Get version {u.update.version}
+          </button>
+        ) : (
+          u.checkedAt && !u.error && !u.checking && <span className="chip bg-good/10 text-good">Up to date</span>
+        )}
+        <button className="btn-ghost" disabled={u.checking} onClick={u.checkNow}>
+          {u.checking ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />} Check now
+        </button>
+        {u.error && <span className="text-warn">Couldn't check: {u.error}</span>}
+      </div>
     </div>
   );
 }

@@ -16,6 +16,9 @@
         android:maxSdkVersion="29"
         tools:ignore="ScopedStorage" />
 
+    <!-- Only for the update check (Settings > Check for new versions), which asks GitHub for the latest release. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <!-- Android 13+: low-storage and weekly clean-up notifications. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 

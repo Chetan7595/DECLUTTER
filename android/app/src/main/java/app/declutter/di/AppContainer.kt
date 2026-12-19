@@ -21,6 +21,8 @@ import app.declutter.data.storage.StorageHistoryRepository
 import app.declutter.data.storage.StorageInfoProvider
 import app.declutter.data.storage.StorageScanner
 import app.declutter.data.system.FileOpener
+import app.declutter.BuildConfig
+import app.declutter.data.update.UpdateRepository
 import app.declutter.data.trash.MediaNotifier
 import app.declutter.data.trash.TrashRepository
 import app.declutter.domain.model.StorageInfo
@@ -74,6 +76,10 @@ class AppContainer(context: Context) {
     val storageHistory = StorageHistoryRepository(File(appContext.filesDir, "storage-history.json"))
     val appearance = AppearanceRepository(
         appContext.getSharedPreferences(AppearanceRepository.PREFS_NAME, Context.MODE_PRIVATE),
+    )
+    val updates = UpdateRepository(
+        appContext.getSharedPreferences(UpdateRepository.PREFS_NAME, Context.MODE_PRIVATE),
+        BuildConfig.VERSION_NAME,
     )
 
     /**

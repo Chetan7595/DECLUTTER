@@ -21,6 +21,7 @@ class DeclutterApp : Application() {
         }
         if (StoragePermission.isGranted(this)) onStorageAccessGranted()
         AlertScheduler.sync(this, container.alertSettings.settings.value)
+        container.applicationScope.launch { container.updates.checkIfDue() }
     }
 
     /** Loads the trash and clears items older than 30 days once storage can be read. */

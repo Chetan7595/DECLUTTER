@@ -49,6 +49,7 @@ import app.declutter.ui.components.ScreenScaffold
 import app.declutter.ui.components.SectionCard
 import app.declutter.ui.theme.StatusColors
 import app.declutter.util.Format
+import app.declutter.ui.update.UpdatesCard
 import app.declutter.widget.StorageWidget
 
 @Composable
@@ -180,8 +181,10 @@ fun SettingsScreen(
                 }
             }
 
+            UpdatesCard()
+
             Text(
-                "Everything stays on your phone: Declutter has no internet access.",
+                "Your files never leave your phone. Declutter only goes online for the update check above, if it's on.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 4.dp),

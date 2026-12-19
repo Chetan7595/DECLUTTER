@@ -16,7 +16,7 @@ Find what's filling your phone and clean it up safely. Native Kotlin app built w
 | **App storage** | Every app's size, data and cache, biggest first, with the apps worth clearing. Tap one to open its settings and clear the cache (Android lets only you do that). Needs Usage access, which Declutter asks for |
 | **Trash** | Everything Declutter removes waits here for 30 days and can be restored |
 | **History** | Every clean-up and restore, plus total space freed |
-| **Settings** | Low storage alert (checked daily, at 5–20% free), an optional weekly clean-up reminder that scans in the background and says how much you could free, System/Light/Dark theme, and a button to add the widget |
+| **Settings** | Low storage alert (checked daily, at 5–20% free), an optional weekly clean-up reminder that scans in the background and says how much you could free, System/Light/Dark theme, a button to add the widget, and an update check |
 | **Widget** | Home-screen widget with free space and a usage bar; tap to open Declutter |
 
 ### Safety
@@ -28,7 +28,7 @@ Find what's filling your phone and clean it up safely. Native Kotlin app built w
 - In a group of similar photos at least one is always kept.
 - Photo analysis runs on the phone, a few photos at a time. Signatures are cached in the app's cache folder so later checks only look at new photos.
 - Scans list several folders at once; shared storage answers requests in parallel.
-- No internet permission, no account, no analytics.
+- No account, no analytics. Your files never leave the phone. The only network request is the optional daily update check (Settings → Check for new versions), which asks GitHub for the latest release and can be turned off.
 
 ## Requirements
 
