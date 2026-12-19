@@ -4,11 +4,11 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.Settings
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 
 /** Storage access differs by Android version; this hides the difference. */
 object StoragePermission {
@@ -34,7 +34,7 @@ object StoragePermission {
     fun openSettings(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
         val appPage = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION)
-            .setData(Uri.parse("package:${context.packageName}"))
+            .setData("package:${context.packageName}".toUri())
         val generalPage = Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
         try {
             context.startActivity(appPage)
