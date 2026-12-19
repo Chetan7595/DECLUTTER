@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { Braces, Copy, FileClock, History as HistoryIcon, LayoutDashboard, Map, Monitor, Moon, Settings as SettingsIcon, Sparkles, Sun } from "lucide-react";
+import { Braces, Copy, Download, FileClock, History as HistoryIcon, LayoutDashboard, Map, Monitor, Moon, Settings as SettingsIcon, Sparkles, Sun } from "lucide-react";
 import Home from "./pages/Home";
 
 // Home opens first; the other pages load the first time they are opened.
@@ -11,7 +11,8 @@ const Projects = lazy(() => import("./pages/Projects"));
 const Settings = lazy(() => import("./pages/Settings"));
 const History = lazy(() => import("./pages/History"));
 import { useStore } from "./store";
-import { isDesktop } from "./api";
+import { api, isDesktop } from "./api";
+import { useUpdateCheck } from "./update";
 
 export type Page = "home" | "map" | "cleanup" | "files" | "dupes" | "projects" | "history" | "settings";
 
@@ -55,6 +56,7 @@ export default function App() {
   const [page, setPage] = useState<Page>("home");
   const [theme, setTheme] = useTheme();
   const { scanning, progress } = useStore();
+  const updates = useUpdateCheck();
 
   return (
     <div className="h-full flex">
@@ -96,6 +98,17 @@ export default function App() {
         )}
 
         <div className="mt-auto">
+          {updates.update && (
+            <button
+              onClick={() => api.openReleasePage(updates.update!.url)}
+              className="w-[calc(100%-0.5rem)] mx-1 mb-3 p-3 rounded-xl bg-accent/10 text-left hover:bg-accent/15 transition"
+            >
+              <div className="flex items-center gap-2 text-xs font-medium text-accent">
+                <Download size={14} /> Declutter {updates.update.version} is available
+              </div>
+              <div className="text-xs text-muted mt-0.5">Open the download page</div>
+            </button>
+          )}
           {!isDesktop && (
             <div className="mx-1 mb-3 p-3 rounded-xl border border-warn/40 text-xs text-muted">
               Browser preview with demo data. The desktop app scans your real files.
@@ -130,7 +143,7 @@ export default function App() {
             {page === "dupes" && <Duplicates go={setPage} />}
             {page === "projects" && <Projects go={setPage} />}
             {page === "history" && <History />}
-            {page === "settings" && <Settings />}
+            {page === "settings" && <Settings updates={updates} />}
           </Suspense>
         </div>
       </main>

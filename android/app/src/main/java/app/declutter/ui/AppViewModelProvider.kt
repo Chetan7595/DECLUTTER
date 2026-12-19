@@ -16,6 +16,7 @@ import app.declutter.ui.photos.SimilarPhotosViewModel
 import app.declutter.ui.settings.SettingsViewModel
 import app.declutter.ui.spacemap.SpaceMapViewModel
 import app.declutter.ui.trash.TrashViewModel
+import app.declutter.ui.update.UpdateViewModel
 
 /** Creates every ViewModel with its dependencies from [app.declutter.di.AppContainer]. */
 object AppViewModelProvider {
@@ -58,6 +59,7 @@ object AppViewModelProvider {
             val c = app().container
             SimilarPhotosViewModel(c.photoRepository, c.moveToTrash, c.fileOpener)
         }
+        initializer { UpdateViewModel(app().container.updates) }
     }
 }
 

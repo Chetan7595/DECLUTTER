@@ -12,7 +12,7 @@ Built with Tauri 2 (Rust backend) and React + TypeScript + Tailwind (interface).
 - **Duplicates**: files with identical contents (size, then the first 64 KB, then a full BLAKE3 hash), with previews. Hashes are remembered, so searching again only reads new or changed files.
 - **Projects & folders**: build output of coding projects you haven't touched for 90+ days (`node_modules`, Rust `target`, Gradle `build`, .NET `bin`/`obj`, `.next`, `.angular`), and empty folders.
 - **History**: every cleanup and how much space it freed.
-- **Settings**: a low-storage alert. Windows Task Scheduler runs a quick check once a day (no scan, no window) and shows a notification when a fixed drive drops below 5–20% free. Turning it off, or uninstalling, removes the task.
+- **Settings**: a low-storage alert. Windows Task Scheduler runs a quick check once a day (no scan, no window) and shows a notification when a fixed drive drops below 5–20% free. Turning it off, or uninstalling, removes the task. Also an update check: once a day Declutter asks GitHub whether a newer release is out and shows a link in the sidebar. Nothing about your PC or files is sent, nothing is installed automatically, and it can be turned off.
 
 ## Safety
 

@@ -56,6 +56,7 @@ import app.declutter.ui.components.IconBadge
 import app.declutter.ui.components.SectionCard
 import app.declutter.ui.components.UsageBar
 import app.declutter.ui.navigation.Routes
+import app.declutter.ui.update.UpdateBanner
 import app.declutter.ui.theme.FolderPalette
 import app.declutter.ui.theme.StatusColors
 import app.declutter.ui.theme.color
@@ -88,6 +89,7 @@ fun HomeScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            item { UpdateBanner() }
             item { StorageCard(state) }
             item { ScanCard(state, viewModel::startScan, viewModel::cancelScan) }
             item { TrendCard(state.trend) }

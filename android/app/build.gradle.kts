@@ -56,6 +56,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true // VERSION_NAME, for the update check
     }
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"

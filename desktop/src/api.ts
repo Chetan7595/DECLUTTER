@@ -188,5 +188,8 @@ export const api = {
   emptyRecycleBin: () => call<void>("empty_recycle_bin"),
   showInExplorer: (path: string) => call<void>("show_in_explorer", { path }),
   openRecycleBin: () => call<void>("open_recycle_bin"),
+  /** Opens a Declutter release page in the browser (only this repository's pages are allowed). */
+  openReleasePage: (url: string) =>
+    isDesktop ? call<void>("open_release_page", { url }) : Promise.resolve(void window.open(url, "_blank", "noopener")),
   history: () => call<HistoryEntry[]>("get_history"),
 };

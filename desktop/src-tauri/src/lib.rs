@@ -477,6 +477,26 @@ fn open_recycle_bin() -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+/// Where Declutter is published; the update check only ever opens pages here.
+const RELEASES_URL: &str = "https://github.com/Chetan7595/DECLUTTER/releases";
+
+/// True for this repository's release pages only, so a bad answer from the
+/// network can't make Declutter open some other link or run a command.
+fn is_release_page(url: &str) -> bool {
+    url.strip_prefix(RELEASES_URL).is_some_and(|rest| {
+        (rest.is_empty() || rest.starts_with('/'))
+            && rest.chars().all(|c| c.is_ascii_alphanumeric() || "/._-".contains(c))
+    })
+}
+
+#[tauri::command]
+fn open_release_page(url: String) -> Result<(), String> {
+    if !is_release_page(&url) {
+        return Err("Not a Declutter release page.".into());
+    }
+    std::process::Command::new("explorer").arg(&url).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
 // ---------- history ----------
 
 fn history_path(app: &AppHandle) -> Option<PathBuf> {
@@ -547,6 +567,7 @@ pub fn run() {
             empty_recycle_bin,
             show_in_explorer,
             open_recycle_bin,
+            open_release_page,
             get_history,
         ])
         .run(tauri::generate_context!())
@@ -690,5 +711,22 @@ mod live_tests {
         for g in groups.iter().take(3) {
             println!("  {} copies x {} MB: {}", g.len(), g[0].size / 1_048_576, g[0].path);
         }
+    }
+}
+
+#[cfg(test)]
+mod release_page_tests {
+    use super::is_release_page;
+
+    #[test]
+    fn only_this_repositorys_release_pages_are_opened() {
+        assert!(is_release_page("https://github.com/Chetan7595/DECLUTTER/releases"));
+        assert!(is_release_page("https://github.com/Chetan7595/DECLUTTER/releases/tag/v0.4.0"));
+        assert!(is_release_page("https://github.com/Chetan7595/DECLUTTER/releases/latest"));
+        assert!(!is_release_page("https://github.com/Chetan7595/DECLUTTER/releasesX"));
+        assert!(!is_release_page("https://github.com/someone/else/releases/tag/v1"));
+        assert!(!is_release_page("https://github.com/Chetan7595/DECLUTTER/releases/tag/v1 & calc"));
+        assert!(!is_release_page("https://github.com/Chetan7595/DECLUTTER/releases/tag/v1?x=\"a\""));
+        assert!(!is_release_page("file:///C:/Windows/System32/calc.exe"));
     }
 }
