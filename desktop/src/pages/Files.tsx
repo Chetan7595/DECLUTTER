@@ -5,6 +5,7 @@ import { useStore } from "../store";
 import { Checkbox, Empty, PageHeader } from "../components/ui";
 import NeedScan from "../components/NeedScan";
 import RecycleBar from "../components/RecycleBar";
+import CloudTag from "../components/CloudTag";
 import { ago, bytes, CATEGORY_COLORS, CATEGORY_SHORT, num } from "../format";
 import type { Page } from "../App";
 import BeforeAfter from "../components/BeforeAfter";
@@ -137,7 +138,10 @@ export default function Files({ go }: { go: (p: Page) => void }) {
               >
                 <Checkbox checked={sel.has(r.path)} onChange={(v) => toggle(r.path, v)} />
                 <div className="min-w-0">
-                  <div className="truncate">{r.name}</div>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="truncate">{r.name}</span>
+                    {r.inCloud && <CloudTag />}
+                  </div>
                   <div className="truncate text-xs text-muted">{r.folder}</div>
                 </div>
                 <span>
@@ -169,6 +173,7 @@ export default function Files({ go }: { go: (p: Page) => void }) {
       <RecycleBar
         paths={[...sel]}
         size={selSize}
+        cloud={rows.filter((r) => sel.has(r.path) && r.inCloud).length}
         action={mode === "unused" ? "Unused files" : "Large files"}
         onDone={() => setSel(new Set())}
       />

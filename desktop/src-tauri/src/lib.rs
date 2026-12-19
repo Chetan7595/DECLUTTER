@@ -1,4 +1,5 @@
 mod alerts;
+mod cloud;
 mod devjunk;
 mod duplicates;
 mod junk;
@@ -46,6 +47,8 @@ struct FileItem {
     accessed: i64,
     last_used: i64,
     category: u8,
+    /// In a OneDrive folder: deleting it also deletes it from OneDrive.
+    in_cloud: bool,
 }
 
 impl From<&scanner::FileRec> for FileItem {
@@ -60,6 +63,7 @@ impl From<&scanner::FileRec> for FileItem {
             accessed: f.accessed,
             last_used: f.modified.max(f.accessed),
             category: f.category,
+            in_cloud: cloud::in_cloud_folder(&f.path),
         }
     }
 }
@@ -322,6 +326,31 @@ async fn recycle_files(app: AppHandle, paths: Vec<String>, action: String) -> Re
     Ok(r)
 }
 
+// ---------- OneDrive ----------
+
+#[tauri::command]
+async fn cloud_overview() -> Result<cloud::CloudOverview, String> {
+    tauri::async_runtime::spawn_blocking(|| cloud::overview(cloud::roots(), &AtomicBool::new(false)))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Frees the space of OneDrive files without deleting them from OneDrive.
+#[tauri::command]
+async fn make_online_only(app: AppHandle, paths: Vec<String>) -> Result<CleanResult, String> {
+    let r = tauri::async_runtime::spawn_blocking(move || cloud::make_online_only(cloud::roots(), &paths))
+        .await
+        .map_err(|e| e.to_string())?;
+    let r = CleanResult { removed: r.done, failed: r.failed, freed: r.bytes, removed_paths: r.done_paths };
+    if let Some(data) = app.state::<AppState>().scan.lock().unwrap().as_mut() {
+        data.forget_files(&r.removed_paths);
+    }
+    if r.removed > 0 {
+        log_history(&app, "Made online-only (still in OneDrive)", &r, false);
+    }
+    Ok(r)
+}
+
 // ---------- developer projects & empty folders ----------
 
 /// Runs `f` on the last scan, off the UI thread.
@@ -568,6 +597,8 @@ pub fn run() {
             show_in_explorer,
             open_recycle_bin,
             open_release_page,
+            cloud_overview,
+            make_online_only,
             get_history,
         ])
         .run(tauri::generate_context!())

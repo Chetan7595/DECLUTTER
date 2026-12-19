@@ -10,11 +10,14 @@ export default function RecycleBar({
   paths,
   size,
   action,
+  cloud = 0,
   onDone,
 }: {
   paths: string[];
   size: number;
   action: string;
+  /** How many of the files are in a OneDrive folder. */
+  cloud?: number;
   onDone: () => void;
 }) {
   const { confirm, toast } = useUI();
@@ -28,6 +31,13 @@ export default function RecycleBar({
       body: (
         <>
           This frees about <b className="text-ink">{bytes(size)}</b> once the Recycle Bin is emptied. Until then you can restore any of them from the Recycle Bin.
+          {cloud > 0 && (
+            <p className="mt-3 p-3 rounded-lg bg-warn/10 text-ink">
+              <b>{num(cloud)} {cloud === 1 ? "is" : "are"} in OneDrive.</b> Deleting {cloud === 1 ? "it" : "them"} here also deletes{" "}
+              {cloud === 1 ? "it" : "them"} from OneDrive and your other devices. To only free space on this PC, keep {cloud === 1 ? "it" : "them"} in
+              OneDrive only from the OneDrive page instead.
+            </p>
+          )}
         </>
       ),
       confirm: "Move to Recycle Bin",
