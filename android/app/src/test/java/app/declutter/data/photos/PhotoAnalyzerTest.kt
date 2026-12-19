@@ -17,7 +17,8 @@ class PhotoAnalyzerTest {
     @get:Rule val tmp = TemporaryFolder()
 
     private lateinit var root: File
-    private val decoded = mutableListOf<String>()
+    /** Photos are decoded on several threads, so record them in a thread-safe list. */
+    private val decoded: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf())
 
     /** Pictures are chosen by file name: "a*" and "b*" are two different scenes, "blur*" is out of focus. */
     private val decoder = PhotoDecoder { file ->
@@ -74,7 +75,7 @@ class PhotoAnalyzerTest {
         decoded.clear()
         File(root, "DCIM/Camera/b1.jpg").writeBytes(ByteArray(31_000))
         analyzer().run { analyze(findPhotos()) }
-        assertEquals(listOf("b1.jpg"), decoded)
+        assertEquals(listOf("b1.jpg"), decoded.toList())
     }
 
     @Test
