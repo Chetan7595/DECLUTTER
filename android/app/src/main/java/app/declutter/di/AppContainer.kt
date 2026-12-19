@@ -12,17 +12,21 @@ import app.declutter.data.junk.JunkRepository
 import app.declutter.data.photos.BitmapPhotoDecoder
 import app.declutter.data.photos.PhotoAnalyzer
 import app.declutter.data.photos.PhotoRepository
+import app.declutter.data.settings.AppearanceRepository
 import app.declutter.data.storage.DuplicateFinder
 import app.declutter.data.storage.SafetyRules
 import app.declutter.data.storage.ScanRepository
+import app.declutter.data.storage.StorageHistoryRepository
 import app.declutter.data.storage.StorageInfoProvider
 import app.declutter.data.storage.StorageScanner
 import app.declutter.data.system.FileOpener
 import app.declutter.data.trash.MediaNotifier
 import app.declutter.data.trash.TrashRepository
+import app.declutter.domain.model.StorageInfo
 import app.declutter.domain.usecase.CleanJunkUseCase
 import app.declutter.domain.usecase.EmptyTrashUseCase
 import app.declutter.domain.usecase.MoveToTrashUseCase
+import app.declutter.widget.StorageWidget
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -65,6 +69,21 @@ class AppContainer(context: Context) {
         appContext.getSharedPreferences(AlertSettingsRepository.PREFS_NAME, Context.MODE_PRIVATE),
     )
     val storageNotifier = StorageNotifier(appContext)
+    val storageHistory = StorageHistoryRepository(File(appContext.filesDir, "storage-history.json"))
+    val appearance = AppearanceRepository(
+        appContext.getSharedPreferences(AppearanceRepository.PREFS_NAME, Context.MODE_PRIVATE),
+    )
+
+    /**
+     * Free space may have changed: reads it, keeps it as today's point of the
+     * trend and redraws the home-screen widget.
+     */
+    suspend fun onStorageChanged(): StorageInfo {
+        val info = storageInfo.read()
+        storageHistory.record(info)
+        StorageWidget.refresh(appContext, info)
+        return info
+    }
 
     val moveToTrash = MoveToTrashUseCase(trashRepository, scanRepository, historyRepository)
     val cleanJunk = CleanJunkUseCase(junkRepository, historyRepository)

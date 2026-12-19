@@ -41,6 +41,7 @@ import app.declutter.data.system.StoragePermission
 import app.declutter.domain.model.JunkCategory
 import app.declutter.domain.model.JunkType
 import app.declutter.ui.AppViewModelProvider
+import app.declutter.ui.components.BeforeAfterCard
 import app.declutter.ui.components.ConfirmDialog
 import app.declutter.ui.components.IconBadge
 import app.declutter.ui.components.LoadingState
@@ -94,6 +95,9 @@ fun CleanupScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+                state.beforeAfter?.let { change ->
+                    item { BeforeAfterCard(change, state.trashBytes) }
                 }
                 items(state.categories, key = { it.type }) { category ->
                     JunkRow(category, selected = category.type in state.selected, onToggle = { viewModel.toggle(category.type) })
