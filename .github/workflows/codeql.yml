@@ -1,0 +1,83 @@
+name: CodeQL
+
+# Replaces GitHub's CodeQL "default setup", which can't build the Android app:
+# this CodeQL release only reads Kotlin below 2.4.30 and the app uses 2.5.0.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "23 4 * * 1" # weekly, Monday 04:23 UTC
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: actions
+            build-mode: none
+          - language: javascript-typescript
+            build-mode: none
+          - language: rust
+            build-mode: none
+          - language: java-kotlin
+            build-mode: manual
+    steps:
+      # actions/checkout can't fetch from a SHA-256 repository yet, so check out with git directly.
+      - name: Check out
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init --quiet --object-format=sha256 .
+          git remote add origin "https://github.com/${{ github.repository }}.git"
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          git -c http.extraheader="AUTHORIZATION: basic $auth" fetch --quiet --depth=1 origin "${{ github.ref }}"
+          git checkout --quiet --detach FETCH_HEAD
+          git log -1 --oneline
+
+      - if: matrix.language == 'java-kotlin'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - if: matrix.language == 'java-kotlin'
+        uses: gradle/actions/setup-gradle@v4
+
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+
+      # Only this scan build uses the older compiler; the app is still built
+      # and released with the Kotlin version in libs.versions.toml. Remove
+      # this step's version swap once CodeQL supports that version.
+      - if: matrix.build-mode == 'manual'
+        name: Build the Android code for CodeQL
+        working-directory: android
+        run: |
+          sed -i -E 's/^kotlin = ".*"/kotlin = "2.4.21"/' gradle/libs.versions.toml
+          grep '^kotlin = ' gradle/libs.versions.toml
+          # No build cache: CodeQL has to see every file being compiled.
+          ./gradlew --no-daemon --no-build-cache -Pkotlin.compiler.execution.strategy=in-process \
+            :app:compileDebugKotlin :app:compileDebugUnitTestKotlin
+
+      - uses: github/codeql-action/analyze@v4
+        with:
+          category: "/language:${{ matrix.language }}"
