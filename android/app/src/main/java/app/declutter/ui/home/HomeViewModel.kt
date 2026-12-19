@@ -11,6 +11,7 @@ import app.declutter.data.trash.TrashRepository
 import app.declutter.domain.model.FolderView
 import app.declutter.domain.model.ScanProgress
 import app.declutter.domain.model.ScanSummary
+import app.declutter.domain.model.StorageAlertPolicy
 import app.declutter.domain.model.StorageInfo
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -39,7 +40,7 @@ data class HomeUiState(
 ) {
     /** Junk plus old files. Old APKs are in both, so they are counted once. */
     val freeableBytes: Long
-        get() = (junkBytes ?: 0) + (summary?.let { it.unusedSize - it.unusedApkSize } ?: 0)
+        get() = StorageAlertPolicy.freeableBytes(junkBytes ?: 0, summary)
 }
 
 class HomeViewModel(

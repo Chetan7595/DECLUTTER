@@ -1,6 +1,7 @@
 package app.declutter
 
 import android.app.Application
+import app.declutter.data.alerts.AlertScheduler
 import app.declutter.data.system.StoragePermission
 import app.declutter.di.AppContainer
 import kotlinx.coroutines.launch
@@ -15,6 +16,7 @@ class DeclutterApp : Application() {
         container = AppContainer(this)
         container.applicationScope.launch { container.historyRepository.load() }
         if (StoragePermission.isGranted(this)) onStorageAccessGranted()
+        AlertScheduler.sync(this, container.alertSettings.settings.value)
     }
 
     /** Loads the trash and clears items older than 30 days once storage can be read. */

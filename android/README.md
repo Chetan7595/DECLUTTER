@@ -15,6 +15,7 @@ Find what's filling your phone and clean it up safely. Native Kotlin app built w
 | **Chat media** | WhatsApp, WhatsApp Business and Telegram photos, videos, voice notes, documents and viewed statuses, filtered by app and type, with "select 3+ months old" |
 | **Trash** | Everything Declutter removes waits here for 30 days and can be restored |
 | **History** | Every clean-up and restore, plus total space freed |
+| **Settings** | Low storage alert (checked daily, at 5–20% free) and an optional weekly clean-up reminder that scans in the background and says how much you could free |
 
 ### Safety
 
@@ -30,6 +31,7 @@ Find what's filling your phone and clean it up safely. Native Kotlin app built w
 
 - Android 8.0 (API 26) or newer.
 - **All files access** (Android 11+) or storage permission (Android 8-10). The app asks on first launch.
+- **Notifications** (Android 13+), only if you turn on an alert. The app asks when you do.
 
 > Google Play only allows *All files access* for file-manager-type apps after a policy review. The app is meant for sideloading or for publishing with that declaration.
 

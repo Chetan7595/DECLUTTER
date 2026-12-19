@@ -26,6 +26,7 @@ import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Radar
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -76,6 +77,7 @@ fun HomeScreen(
                 actions = {
                     IconButton(onClick = { onOpenRoute(Routes.HISTORY) }) { Icon(Icons.Outlined.History, "History") }
                     IconButton(onClick = { onOpenRoute(Routes.TRASH) }) { Icon(Icons.Outlined.DeleteOutline, "Trash") }
+                    IconButton(onClick = { onOpenRoute(Routes.SETTINGS) }) { Icon(Icons.Outlined.Settings, "Settings") }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
             )

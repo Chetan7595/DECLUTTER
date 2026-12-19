@@ -35,6 +35,7 @@ import app.declutter.ui.files.FilesScreen
 import app.declutter.ui.history.HistoryScreen
 import app.declutter.ui.home.HomeScreen
 import app.declutter.ui.photos.SimilarPhotosScreen
+import app.declutter.ui.settings.SettingsScreen
 import app.declutter.ui.spacemap.SpaceMapScreen
 import app.declutter.ui.trash.TrashScreen
 
@@ -47,6 +48,7 @@ object Routes {
     const val DUPLICATES = "duplicates"
     const val TRASH = "trash"
     const val HISTORY = "history"
+    const val SETTINGS = "settings"
     const val CHAT_MEDIA = "chat_media"
     const val SIMILAR_PHOTOS = "similar_photos"
 }
@@ -108,6 +110,7 @@ fun DeclutterNavHost() {
                 composable(Routes.DUPLICATES) { DuplicatesScreen(onScan = { navigateTopLevel(Routes.HOME) }) }
                 composable(Routes.TRASH) { TrashScreen(onBack = { navController.popBackStack() }) }
                 composable(Routes.HISTORY) { HistoryScreen(onBack = { navController.popBackStack() }) }
+                composable(Routes.SETTINGS) { SettingsScreen(onBack = { navController.popBackStack() }) }
                 composable(Routes.CHAT_MEDIA) { ChatMediaScreen(onBack = { navController.popBackStack() }) }
                 composable(Routes.SIMILAR_PHOTOS) { SimilarPhotosScreen(onBack = { navController.popBackStack() }) }
             }

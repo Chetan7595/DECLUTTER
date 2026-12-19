@@ -3,6 +3,8 @@ package app.declutter.di
 import android.content.Context
 import android.media.MediaScannerConnection
 import android.os.Environment
+import app.declutter.data.alerts.AlertSettingsRepository
+import app.declutter.data.alerts.StorageNotifier
 import app.declutter.data.chat.ChatMediaRepository
 import app.declutter.data.chat.ChatMediaScanner
 import app.declutter.data.history.HistoryRepository
@@ -58,6 +60,11 @@ class AppContainer(context: Context) {
         PhotoAnalyzer(storageRoot, safetyRules, BitmapPhotoDecoder(), File(appContext.cacheDir, "photo-signatures.json")),
         applicationScope,
     )
+
+    val alertSettings = AlertSettingsRepository(
+        appContext.getSharedPreferences(AlertSettingsRepository.PREFS_NAME, Context.MODE_PRIVATE),
+    )
+    val storageNotifier = StorageNotifier(appContext)
 
     val moveToTrash = MoveToTrashUseCase(trashRepository, scanRepository, historyRepository)
     val cleanJunk = CleanJunkUseCase(junkRepository, historyRepository)
