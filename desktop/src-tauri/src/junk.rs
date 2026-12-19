@@ -93,6 +93,17 @@ const DEFS: &[Def] = &[
         shallow: false,
     },
     Def {
+        id: "dev-caches",
+        name: "Developer caches",
+        description: "Packages downloaded by npm, pip, Yarn, NuGet, Cargo and Go, and Go's build cache. They are downloaded again the next time a project needs them. Files used in the last 7 days are kept.",
+        recycle: false,
+        needs_admin: false,
+        recommended: false,
+        min_age_days: 7,
+        exts: &[],
+        shallow: false,
+    },
+    Def {
         id: "old-installers",
         name: "Old installers in Downloads",
         description: "Setup files and archives in Downloads older than 30 days. These go to the Recycle Bin so you can get them back.",
@@ -147,6 +158,20 @@ fn roots(id: &str) -> Vec<PathBuf> {
                         }
                     }
                 }
+            }
+        }
+        "dev-caches" => {
+            if let Some(l) = &local {
+                for sub in ["npm-cache\\_cacache", "pip\\cache", "Yarn\\Cache", "NuGet\\v3-cache", "go-build"] {
+                    out.push(l.join(sub));
+                }
+            }
+            let cargo_home = std::env::var_os("CARGO_HOME")
+                .map(PathBuf::from)
+                .or_else(|| dirs::home_dir().map(|h| h.join(".cargo")));
+            if let Some(c) = cargo_home {
+                // Only the downloaded .crate archives; the unpacked sources are used by builds.
+                out.push(c.join("registry").join("cache"));
             }
         }
         "old-installers" => {

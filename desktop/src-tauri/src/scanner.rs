@@ -280,6 +280,55 @@ pub fn scan(root: &Path, cancel: &AtomicBool, mut progress: impl FnMut(ScanProgr
 }
 
 impl ScanData {
+    /// Keeps the in-memory picture right after whole folders were deleted.
+    pub fn forget_dirs(&mut self, removed: &[String]) {
+        for path in removed {
+            let Some(&idx) = self.dir_index.get(&key(path)) else { continue };
+            let (size, files) = (self.dirs[idx].total_size, self.dirs[idx].total_files);
+            let mut d = self.dirs[idx].parent;
+            while let Some(i) = d {
+                self.dirs[i].total_size = self.dirs[i].total_size.saturating_sub(size);
+                self.dirs[i].total_files = self.dirs[i].total_files.saturating_sub(files);
+                d = self.dirs[i].parent;
+            }
+            if let Some(p) = self.dirs[idx].parent {
+                self.dirs[p].children.retain(|&c| c != idx);
+            }
+            self.dirs[idx].total_size = 0;
+            self.dirs[idx].total_files = 0;
+            self.dir_index.remove(&key(path));
+
+            // Big files are tracked one by one; the rest were build output.
+            let prefix = key(path) + "\\";
+            let mut known = 0u64;
+            let cats = &mut self.summary.categories;
+            self.files.retain(|f| {
+                if !key(&f.path).starts_with(&prefix) {
+                    return true;
+                }
+                known += f.size;
+                let c = &mut cats[f.category as usize];
+                c.size = c.size.saturating_sub(f.size);
+                c.files = c.files.saturating_sub(1);
+                false
+            });
+            let code = &mut cats[6];
+            code.size = code.size.saturating_sub(size.saturating_sub(known));
+            self.summary.total_size = self.summary.total_size.saturating_sub(size);
+            self.summary.total_files = self.summary.total_files.saturating_sub(files);
+            self.summary.total_dirs = self.summary.total_dirs.saturating_sub(1);
+        }
+        self.refresh_counts();
+    }
+
+    fn refresh_counts(&mut self) {
+        self.summary.candidate_files = self.files.len() as u64;
+        let six_months_ago = now_secs() - 182 * 86_400;
+        let unused = self.files.iter().filter(|f| f.modified.max(f.accessed) < six_months_ago);
+        self.summary.unused_6m_files = unused.clone().count() as u64;
+        self.summary.unused_6m_size = unused.map(|f| f.size).sum();
+    }
+
     /// Keeps the in-memory picture right after files go to the Recycle Bin.
     pub fn forget_files(&mut self, removed: &[String]) {
         let removed: std::collections::HashSet<String> = removed.iter().map(|p| key(p)).collect();
@@ -304,10 +353,6 @@ impl ScanData {
             }
         }
         self.files = kept;
-        self.summary.candidate_files = self.files.len() as u64;
-        let six_months_ago = now_secs() - 182 * 86_400;
-        let unused = self.files.iter().filter(|f| f.modified.max(f.accessed) < six_months_ago);
-        self.summary.unused_6m_files = unused.clone().count() as u64;
-        self.summary.unused_6m_size = unused.map(|f| f.size).sum();
+        self.refresh_counts();
     }
 }

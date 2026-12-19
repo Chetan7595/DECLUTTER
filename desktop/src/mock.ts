@@ -178,8 +178,30 @@ export async function mockCall(cmd: string, args: any = {}): Promise<unknown> {
         { id: "crash-dumps", name: "Crash reports", description: "Memory dumps and error reports saved when apps crashed.", size: 640 * MB, files: 23, recycle: false, needsAdmin: false, recommended: true },
         { id: "windows-temp", name: "Windows temporary files", description: "Temporary files Windows keeps in C:\\Windows\\Temp. Some need administrator rights and will be skipped.", size: 820 * MB, files: 412, recycle: false, needsAdmin: true, recommended: true },
         { id: "update-cache", name: "Windows Update downloads", description: "Update packages that were already installed. Needs administrator rights.", size: 2.7 * GB, files: 310, recycle: false, needsAdmin: true, recommended: false },
+        { id: "dev-caches", name: "Developer caches", description: "Packages downloaded by npm, pip, Yarn, NuGet, Cargo and Go, and Go's build cache. They are downloaded again the next time a project needs them. Files used in the last 7 days are kept.", size: 4.2 * GB, files: 61230, recycle: false, needsAdmin: false, recommended: false },
         { id: "old-installers", name: "Old installers in Downloads", description: "Setup files and archives in Downloads older than 30 days. These go to the Recycle Bin so you can get them back.", size: 12.1 * GB, files: 17, recycle: true, needsAdmin: false, recommended: false },
       ];
+    case "find_dev_folders": {
+      await wait(300);
+      const mk = (project: string, folder: string, tool: string, restore: string, size: number, files: number, age: number) => ({
+        path: `${project}\\${folder}`, project, projectName: project.split("\\").pop(), tool, restore, size, files, lastActivity: now - age * day,
+      });
+      return [
+        mk("D:\\Projects\\old-shop", "node_modules", "Node.js", "npm install", 1.4 * GB, 182_000, 400),
+        mk("D:\\Projects\\game-engine", "target", "Rust", "cargo build", 6.8 * GB, 21_400, 210),
+        mk("C:\\Users\\me\\source\\Invoices", "obj", ".NET", "dotnet build", 220 * MB, 830, 640),
+        mk("D:\\Projects\\declutter", "node_modules", "Node.js", "npm install", 380 * MB, 41_000, 2),
+      ].sort((a, b) => b.size - a.size);
+    }
+    case "find_empty_folders":
+      await wait(200);
+      return [
+        { path: "C:\\Users\\me\\Documents\\New folder", name: "New folder", modified: now - 300 * day },
+        { path: "C:\\Users\\me\\Pictures\\Old exports\\2019", name: "2019", modified: now - 1500 * day },
+        { path: "D:\\Backups\\phone\\empty", name: "empty", modified: now - 90 * day },
+      ];
+    case "remove_dev_folders":
+    case "remove_empty_folders":
     case "clean_junk":
     case "recycle_files":
       await wait(700);
