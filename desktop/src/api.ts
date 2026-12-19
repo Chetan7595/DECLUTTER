@@ -48,6 +48,32 @@ export interface FileItem {
   accessed: number;
   lastUsed: number;
   category: number;
+  /** In a OneDrive folder: deleting it also deletes it from OneDrive. */
+  inCloud: boolean;
+}
+
+export interface CloudRootStats {
+  name: string;
+  path: string;
+  localSize: number;
+  localFiles: number;
+  onlineSize: number;
+  onlineFiles: number;
+  pinnedSize: number;
+}
+
+export interface CloudFile {
+  path: string;
+  name: string;
+  folder: string;
+  size: number;
+  lastUsed: number;
+  pinned: boolean;
+}
+
+export interface CloudOverview {
+  roots: CloudRootStats[];
+  files: CloudFile[];
 }
 
 export interface FolderEntry {
@@ -192,4 +218,7 @@ export const api = {
   openReleasePage: (url: string) =>
     isDesktop ? call<void>("open_release_page", { url }) : Promise.resolve(void window.open(url, "_blank", "noopener")),
   history: () => call<HistoryEntry[]>("get_history"),
+  cloudOverview: () => call<CloudOverview>("cloud_overview"),
+  /** Keeps files in OneDrive only, freeing their space on this PC. */
+  makeOnlineOnly: (paths: string[]) => call<CleanResult>("make_online_only", { paths }),
 };

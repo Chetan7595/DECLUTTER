@@ -5,6 +5,7 @@ import { useStore } from "../store";
 import { Bar, Checkbox, Empty, PageHeader, useUI } from "../components/ui";
 import NeedScan from "../components/NeedScan";
 import RecycleBar from "../components/RecycleBar";
+import CloudTag from "../components/CloudTag";
 import { ago, bytes, num } from "../format";
 import type { Page } from "../App";
 import BeforeAfter from "../components/BeforeAfter";
@@ -17,7 +18,11 @@ let cached: { root: string; groups: FileItem[][] } | null = null;
 function suggest(groups: FileItem[][]): Set<string> {
   const s = new Set<string>();
   for (const g of groups) {
-    const keep = [...g].sort((a, b) => a.modified - b.modified || a.path.length - b.path.length)[0];
+    // Keep a copy that's in OneDrive (deleting that one would remove it from the cloud too),
+    // then the oldest, then the one with the shortest path.
+    const keep = [...g].sort(
+      (a, b) => Number(b.inCloud) - Number(a.inCloud) || a.modified - b.modified || a.path.length - b.path.length,
+    )[0];
     g.forEach((f) => f.path !== keep.path && s.add(f.path));
   }
   return s;
@@ -159,7 +164,10 @@ export default function Duplicates({ go }: { go: (p: Page) => void }) {
                   >
                     <Checkbox checked={sel.has(f.path)} onChange={(v) => toggle(g, f.path, v)} />
                     <div className="flex-1 min-w-0">
-                      <div className="truncate text-sm">{f.folder}</div>
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="truncate text-sm">{f.folder}</span>
+                        {f.inCloud && <CloudTag />}
+                      </div>
                       <div className="text-xs text-muted">changed {ago(f.modified)}</div>
                     </div>
                     {!sel.has(f.path) && <span className="chip bg-good/10 text-good">Keep</span>}
@@ -182,7 +190,13 @@ export default function Duplicates({ go }: { go: (p: Page) => void }) {
         </>
       )}
 
-      <RecycleBar paths={[...sel]} size={selSize} action="Duplicate copies" onDone={afterDelete} />
+      <RecycleBar
+        paths={[...sel]}
+        size={selSize}
+        cloud={(groups ?? []).flat().filter((f) => sel.has(f.path) && f.inCloud).length}
+        action="Duplicate copies"
+        onDone={afterDelete}
+      />
     </div>
   );
 }

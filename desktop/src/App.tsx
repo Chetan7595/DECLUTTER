@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { Braces, Copy, Download, FileClock, History as HistoryIcon, LayoutDashboard, Map, Monitor, Moon, Settings as SettingsIcon, Sparkles, Sun } from "lucide-react";
+import { Braces, Cloud as CloudIcon, Copy, Download, FileClock, History as HistoryIcon, LayoutDashboard, Map, Monitor, Moon, Settings as SettingsIcon, Sparkles, Sun } from "lucide-react";
 import Home from "./pages/Home";
 
 // Home opens first; the other pages load the first time they are opened.
@@ -10,11 +10,12 @@ const Duplicates = lazy(() => import("./pages/Duplicates"));
 const Projects = lazy(() => import("./pages/Projects"));
 const Settings = lazy(() => import("./pages/Settings"));
 const History = lazy(() => import("./pages/History"));
+const Cloud = lazy(() => import("./pages/Cloud"));
 import { useStore } from "./store";
 import { api, isDesktop } from "./api";
 import { useUpdateCheck } from "./update";
 
-export type Page = "home" | "map" | "cleanup" | "files" | "dupes" | "projects" | "history" | "settings";
+export type Page = "home" | "map" | "cleanup" | "files" | "dupes" | "projects" | "cloud" | "history" | "settings";
 
 const NAV: { id: Page; label: string; icon: typeof Map }[] = [
   { id: "home", label: "Home", icon: LayoutDashboard },
@@ -23,6 +24,7 @@ const NAV: { id: Page; label: string; icon: typeof Map }[] = [
   { id: "files", label: "Large & unused files", icon: FileClock },
   { id: "dupes", label: "Duplicates", icon: Copy },
   { id: "projects", label: "Projects & folders", icon: Braces },
+  { id: "cloud", label: "OneDrive", icon: CloudIcon },
   { id: "history", label: "History", icon: HistoryIcon },
   { id: "settings", label: "Settings", icon: SettingsIcon },
 ];
@@ -143,6 +145,7 @@ export default function App() {
             {page === "dupes" && <Duplicates go={setPage} />}
             {page === "projects" && <Projects go={setPage} />}
             {page === "history" && <History />}
+            {page === "cloud" && <Cloud />}
             {page === "settings" && <Settings updates={updates} />}
           </Suspense>
         </div>

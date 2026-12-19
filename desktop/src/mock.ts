@@ -62,6 +62,7 @@ const names = [
   ["node-v18-x64.msi", "C:\\Users\\me\\Downloads", 5, 31 * MB, 500],
   ["Tax return 2023.pdf", "C:\\Users\\me\\Documents", 3, 3.2 * MB, 380],
   ["vs_buildtools.exe", "C:\\Users\\me\\Downloads", 5, 4.1 * MB, 2],
+  ["Trip to the hills.mp4", "C:\\Users\\me\\OneDrive\\Videos", 0, 2.3 * GB, 400],
 ] as const;
 const files = names.map(([name, folder, category, size, age]) => ({
   path: `${folder}\\${name}`,
@@ -72,9 +73,12 @@ const files = names.map(([name, folder, category, size, age]) => ({
   modified: now - age * day,
   accessed: now - age * day,
   lastUsed: now - age * day,
+  inCloud: folder.includes("\\OneDrive"),
 }));
 
 let scanned = false;
+let cloudLocal = 7.4 * GB;
+const cloudFreed = new Set<string>();
 const history = [
   { time: now - 3 * day, action: "Junk cleanup (user-temp, browser-cache)", files: 4120, bytes: 2.3 * GB, failed: 12, toRecycleBin: false },
   { time: now - 9 * day, action: "Unused files", files: 6, bytes: 11.2 * GB, failed: 0, toRecycleBin: true },
@@ -167,10 +171,12 @@ export async function mockCall(cmd: string, args: any = {}): Promise<unknown> {
       const mk = (path: string, size: number, age: number, category: number) => ({
         path, name: path.split("\\").pop(), folder: path.substring(0, path.lastIndexOf("\\")),
         size, category, modified: now - age * day, accessed: now - age * day, lastUsed: now - age * day,
+        inCloud: path.includes("\\OneDrive\\"),
       });
       return [
         [mk("C:\\Users\\me\\Videos\\Wedding raw footage.mov", 9.4 * GB, 900, 0), mk("C:\\Users\\me\\Downloads\\Wedding raw footage (1).mov", 9.4 * GB, 600, 0)],
         [mk("C:\\Users\\me\\Downloads\\Windows11_23H2.iso", 5.9 * GB, 400, 4), mk("C:\\Users\\me\\Documents\\ISO\\Windows11_23H2.iso", 5.9 * GB, 390, 4)],
+        [mk("C:\\Users\\me\\Pictures\\Lecture notes.pdf", 220 * MB, 300, 3), mk("C:\\Users\\me\\OneDrive\\Documents\\Lecture notes.pdf", 220 * MB, 280, 3)],
         [mk("C:\\Users\\me\\Pictures\\Photos export.zip", 1.6 * GB, 120, 4), mk("C:\\Users\\me\\Downloads\\Photos export.zip", 1.6 * GB, 118, 4), mk("C:\\Users\\me\\Desktop\\Photos export - Copy.zip", 1.6 * GB, 100, 4)],
       ];
     }
@@ -250,6 +256,33 @@ export async function mockCall(cmd: string, args: any = {}): Promise<unknown> {
         return { kind: "text", text: "2024-03-01 10:22:13 INFO  Backup started\n2024-03-01 10:22:14 INFO  Copying 1,204 files\n2024-03-01 10:31:40 INFO  Backup finished\n", truncated: false };
       }
       return { kind: "none", reason: "There's no preview for this type of file." };
+    }
+    case "cloud_overview": {
+      await wait(600);
+      const od = "C:\\Users\\me\\OneDrive";
+      const f = (name: string, folder: string, size: number, age: number, pinned = false) => ({
+        path: `${od}\\${folder}\\${name}`, name, folder: `${od}\\${folder}`, size, lastUsed: now - age * day, pinned,
+      });
+      return {
+        roots: [{ name: "OneDrive", path: od, localSize: cloudLocal, localFiles: 10_420, onlineSize: 38 * GB, onlineFiles: 23_404, pinnedSize: 1.2 * GB }],
+        files: [
+          f("Trip to the hills.mp4", "Videos", 2.3 * GB, 400),
+          f("Phone backup 2021.zip", "Documents\\Backups", 1.8 * GB, 700),
+          f("Thesis recordings.m4a", "Documents\\Thesis", 640 * MB, 20, true),
+          f("Family album.pdf", "Pictures", 410 * MB, 150),
+          f("Lecture notes.pdf", "Documents", 220 * MB, 280),
+          f("Budget 2026.xlsx", "Documents", 12 * MB, 3),
+        ].filter((x) => !cloudFreed.has(x.path)),
+      };
+    }
+    case "make_online_only": {
+      await wait(500);
+      const paths: string[] = args.paths;
+      paths.forEach((p) => cloudFreed.add(p));
+      const freed = paths.length * 700 * MB;
+      cloudLocal -= freed;
+      demoFreeC += freed;
+      return { removed: paths.length, failed: 0, freed };
     }
     case "recycle_bin_info":
       return { size: 3.2 * GB, items: 128 };
