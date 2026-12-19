@@ -5,7 +5,7 @@ See what's filling your storage, find files you no longer use, and clean up safe
 | App | Folder | Stack | Get it |
 | --- | --- | --- | --- |
 | **Windows** | [`desktop/`](desktop/) | Tauri 2 · Rust · React · TypeScript | [Latest release](https://github.com/Chetan7595/DECLUTTER/releases/latest) |
-| **Android** | [`android/`](android/) | Kotlin · Jetpack Compose · Material 3 | Build from source (see [android/README.md](android/README.md)) |
+| **Android** | [`android/`](android/) | Kotlin · Jetpack Compose · Material 3 | [Download APK](https://github.com/Chetan7595/DECLUTTER/releases/latest) · [build from source](android/README.md) |
 
 ## Repository layout
 
