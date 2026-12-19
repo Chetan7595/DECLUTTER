@@ -3,8 +3,13 @@ package app.declutter.di
 import android.content.Context
 import android.media.MediaScannerConnection
 import android.os.Environment
+import app.declutter.data.chat.ChatMediaRepository
+import app.declutter.data.chat.ChatMediaScanner
 import app.declutter.data.history.HistoryRepository
 import app.declutter.data.junk.JunkRepository
+import app.declutter.data.photos.BitmapPhotoDecoder
+import app.declutter.data.photos.PhotoAnalyzer
+import app.declutter.data.photos.PhotoRepository
 import app.declutter.data.storage.DuplicateFinder
 import app.declutter.data.storage.SafetyRules
 import app.declutter.data.storage.ScanRepository
@@ -16,10 +21,10 @@ import app.declutter.data.trash.TrashRepository
 import app.declutter.domain.usecase.CleanJunkUseCase
 import app.declutter.domain.usecase.EmptyTrashUseCase
 import app.declutter.domain.usecase.MoveToTrashUseCase
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import java.io.File
 
 /**
  * Manual dependency injection: builds every repository once for the whole app.
@@ -48,6 +53,11 @@ class AppContainer(context: Context) {
     val junkRepository = JunkRepository(storageRoot, safetyRules, scanRepository, trashRepository)
     val duplicateFinder = DuplicateFinder()
     val fileOpener = FileOpener(appContext)
+    val chatMediaRepository = ChatMediaRepository(ChatMediaScanner(storageRoot, safetyRules), applicationScope)
+    val photoRepository = PhotoRepository(
+        PhotoAnalyzer(storageRoot, safetyRules, BitmapPhotoDecoder(), File(appContext.cacheDir, "photo-signatures.json")),
+        applicationScope,
+    )
 
     val moveToTrash = MoveToTrashUseCase(trashRepository, scanRepository, historyRepository)
     val cleanJunk = CleanJunkUseCase(junkRepository, historyRepository)
