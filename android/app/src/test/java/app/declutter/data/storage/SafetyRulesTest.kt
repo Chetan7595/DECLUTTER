@@ -31,6 +31,15 @@ class SafetyRulesTest {
     }
 
     @Test
+    fun `standard Android folders are never removed, even when empty`() {
+        assertFalse(rules.isRemovableFolder(File(root, "DCIM")))
+        assertFalse(rules.isRemovableFolder(File(root, "ringtones")))
+        assertFalse(rules.isRemovableFolder(File(root, "Android")))
+        assertTrue(rules.isRemovableFolder(File(root, "OldApp")))
+        assertTrue(rules.isRemovableFolder(File(root, "DCIM/OldAlbum")))
+    }
+
+    @Test
     fun `paths outside storage or escaping it are rejected`() {
         assertFalse(rules.isCandidate(File("/system/app/x.apk")))
         assertFalse(rules.isCandidate(File(root.parentFile, "storage-other/x.mp4")))

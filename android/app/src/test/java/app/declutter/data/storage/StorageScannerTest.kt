@@ -33,6 +33,8 @@ class StorageScannerTest {
         root.writeFile(".hidden/big.bin", 2 * MB, ageDays = 400)
         root.writeFile(".DeclutterTrash/x-trashed.mp4", 5 * MB)
         File(root, "Empty/Nested").mkdirs()
+        File(root, "Ringtones").mkdirs()
+        File(root, "DCIM/OldAlbum").mkdirs()
     }
 
     @Test
@@ -64,9 +66,11 @@ class StorageScannerTest {
     }
 
     @Test
-    fun `empty folders are listed deepest first`() {
+    fun `empty folders are listed deepest first, standard folders excluded`() {
         val empty = scanner.scan(root).emptyFolders.map { it.removePrefix(root.unixPath) }
-        assertEquals(listOf("/Empty/Nested", "/Empty"), empty)
+        // Standard folders such as Ringtones stay, even when empty; folders inside them may go.
+        assertEquals(setOf("/Empty/Nested", "/Empty", "/DCIM/OldAlbum"), empty.toSet())
+        assertTrue(empty.indexOf("/Empty/Nested") < empty.indexOf("/Empty"))
     }
 
     @Test

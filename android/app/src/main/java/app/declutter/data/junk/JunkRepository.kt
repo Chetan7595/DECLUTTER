@@ -109,7 +109,7 @@ class JunkRepository(
         var failed = 0
         for (path in paths) {
             val dir = File(path)
-            if (!rules.isCandidate(dir) || !dir.isDirectory) continue
+            if (!rules.isRemovableFolder(dir) || !dir.isDirectory) continue
             if (dir.listFiles()?.isEmpty() == true && dir.delete()) removed++ else failed++
         }
         return CleanResult(removed = removed, failed = failed)
