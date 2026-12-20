@@ -78,6 +78,10 @@ jobs:
         run: |
           sudo apt-get install -y -qq xvfb imagemagick xdotool dbus-x11 ../dist/*.deb
           export DISPLAY=:99 WEBKIT_DISABLE_COMPOSITING_MODE=1 WEBKIT_DISABLE_DMABUF_RENDERER=1
+          # A systemd user instance, as on a desktop, for the alert timer.
+          sudo loginctl enable-linger "$USER"
+          export XDG_RUNTIME_DIR=/run/user/$(id -u)
+          for i in $(seq 20); do [ -S "$XDG_RUNTIME_DIR/systemd/private" ] && break; sleep 1; done
           Xvfb :99 -screen 0 1280x860x24 &
           sleep 2
           mkdir -p ../shots
@@ -92,6 +96,16 @@ jobs:
           xdotool mousemove 110 260 click 1; shot 4-files 4
           xdotool mousemove 110 218 click 1; shot 5-junk 10
           xdotool mousemove 110 470 click 1; shot 6-settings 3
+          # Low storage alert on: the timer must exist, be enabled and run.
+          units=~/.config/systemd/user
+          xdotool mousemove 332 183 click 1; shot 7-alert-on 4
+          cat "$units/declutter-storage-check.service"
+          systemctl --user is-enabled declutter-storage-check.timer
+          systemctl --user list-timers --all | grep declutter
+          systemctl --user start declutter-storage-check.service && echo "check ran"
+          # And off again: the timer must be gone.
+          xdotool mousemove 332 183 click 1; shot 8-alert-off 4
+          if [ -e "$units/declutter-storage-check.timer" ]; then echo "::error::Timer left behind"; exit 1; fi
           pgrep -x declutter > /dev/null || { echo "::error::Declutter quit"; cat ../shots/app.log; exit 1; }
           pkill -x declutter || true
           cat ../shots/app.log

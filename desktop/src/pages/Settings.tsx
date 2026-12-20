@@ -129,7 +129,9 @@ export default function Settings({ updates }: { updates: UpdateState }) {
       </div>
 
       <p className="text-xs text-muted mt-4 px-1">
-        Turning the alert off removes the scheduled task. Uninstalling Declutter removes it too.
+        {isLinux
+          ? "Turning the alert off removes the timer. Turn it off before uninstalling Declutter."
+          : "Turning the alert off removes the scheduled task. Uninstalling Declutter removes it too."}
       </p>
 
       <Updates u={updates} />
