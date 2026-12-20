@@ -72,6 +72,33 @@ jobs:
           ./src-tauri/target/release/declutter --check-storage; echo "check exited with $?"
           mkdir -p ../dist && cp "$deb" "$appimage" ../dist/
 
+      # Installs the .deb like a user would and opens a few pages on a virtual
+      # screen. The screenshots are kept for a look.
+      - name: Start the installed app
+        run: |
+          sudo apt-get install -y -qq xvfb imagemagick xdotool dbus-x11 ../dist/*.deb
+          export DISPLAY=:99 WEBKIT_DISABLE_COMPOSITING_MODE=1 WEBKIT_DISABLE_DMABUF_RENDERER=1
+          Xvfb :99 -screen 0 1280x860x24 &
+          sleep 2
+          mkdir -p ../shots
+          dbus-run-session -- declutter > ../shots/app.log 2>&1 &
+          sleep 15
+          xdotool search --sync --name Declutter windowmove 0 0
+          shot() { sleep "$2"; import -window root "../shots/$1.png"; }
+          shot 1-home 2
+          xdotool mousemove 110 222 click 1; shot 2-junk 10
+          xdotool mousemove 110 520 click 1; shot 3-settings 3
+          pgrep -x declutter > /dev/null || { echo "::error::Declutter quit"; cat ../shots/app.log; exit 1; }
+          pkill -x declutter || true
+          cat ../shots/app.log
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux-screenshots
+          path: shots/*
+          retention-days: 7
+
       - uses: actions/upload-artifact@v4
         with:
           name: linux-packages
