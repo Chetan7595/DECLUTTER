@@ -90,7 +90,6 @@ pub fn is_user_mount(mount: &str, fs: &str, total: u64) -> bool {
 /// once (btrfs `/` and `/home`); it's listed once, at its shortest mount.
 pub fn user_disks(disks: &sysinfo::Disks) -> Vec<&sysinfo::Disk> {
     let mut list: Vec<&sysinfo::Disk> = disks
-        .list()
         .iter()
         .filter(|d| is_user_mount(&d.mount_point().to_string_lossy(), &d.file_system().to_string_lossy(), d.total_space()))
         .collect();
@@ -104,7 +103,8 @@ pub fn user_disks(disks: &sysinfo::Disks) -> Vec<&sysinfo::Disk> {
 }
 
 pub fn drives() -> Vec<DriveSpace> {
-    let disks = sysinfo::Disks::new_with_refreshed_list();
+    // The OS can refuse the disk list; then there's simply nothing to check.
+    let Ok(disks) = sysinfo::Disks::new_with_refreshed_list() else { return Vec::new() };
     user_disks(&disks)
         .into_iter()
         .map(|d| DriveSpace {
