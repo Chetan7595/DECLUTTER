@@ -19,7 +19,7 @@ serde_json = "1"
 sysinfo = "0.40"
 trash = "5"
 blake3 = "1"
-dirs = "5"
+dirs = "7"
 # Connect to a phone: HTTPS pinned to the phone's own certificate, and finding it on the network.
 ureq = { version = "2.12", default-features = false, features = ["tls", "json"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
