@@ -78,6 +78,19 @@ const files = names.map(([name, folder, category, size, age]) => ({
 
 let scanned = false;
 let cloudLocal = 7.4 * GB;
+let phonePaired = false;
+const phoneFree = 9.6 * GB;
+const phoneMoved = new Set<string>();
+const phoneMedia = [
+  ["v1", "VID_20240812_183012.mp4", "/storage/emulated/0/DCIM/Camera", 3.8 * GB, 120, "video"],
+  ["v2", "VID_20231224_201544.mp4", "/storage/emulated/0/DCIM/Camera", 2.1 * GB, 360, "video"],
+  ["v3", "Screen_Recording_2025.mp4", "/storage/emulated/0/Movies", 1.2 * GB, 40, "video"],
+  ["v4", "VID-20250101-WA0003.mp4", "/storage/emulated/0/Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Video", 410 * MB, 300, "video"],
+  ["p5", "PXL_20250630_101233.jpg", "/storage/emulated/0/DCIM/Camera", 14 * MB, 170, "photo"],
+  ["p6", "PXL_20250630_101240.jpg", "/storage/emulated/0/DCIM/Camera", 13 * MB, 170, "photo"],
+  ["p7", "IMG_20240101_000512.jpg", "/storage/emulated/0/DCIM/Camera", 8.2 * MB, 350, "photo"],
+  ["p8", "Screenshot_2025-02-11.png", "/storage/emulated/0/Pictures/Screenshots", 2.4 * MB, 310, "photo"],
+].map(([id, name, folder, size, age, kind]) => ({ id, name, folder, size, modified: now - (age as number) * day, kind }));
 const cloudFreed = new Set<string>();
 const history = [
   { time: now - 3 * day, action: "Junk cleanup (user-temp, browser-cache)", files: 4120, bytes: 2.3 * GB, failed: 12, toRecycleBin: false },
@@ -284,6 +297,44 @@ export async function mockCall(cmd: string, args: any = {}): Promise<unknown> {
       demoFreeC += freed;
       return { removed: paths.length, failed: 0, freed };
     }
+    case "phone_find":
+      await wait(900);
+      return { found: [{ name: "Pixel 8", addr: "192.168.1.23:47231" }], known: phonePaired ? [{ name: "Pixel 8", fingerprint: "ab".repeat(32), addr: "192.168.1.23:47231" }] : [] };
+    case "phone_connect":
+      if (!phonePaired && !args.code) throw "Enter the pairing code shown on the phone.";
+      await wait(300);
+      emit("phone-check", "4821");
+      await wait(2500);
+      phonePaired = true;
+      return { name: "Pixel 8", storage: { total: 128 * GB, free: phoneFree } };
+    case "phone_storage":
+      return { total: 128 * GB, free: phoneFree };
+    case "phone_media":
+      await wait(400);
+      return phoneMedia.filter((m) => !phoneMoved.has(String(m.id)));
+    case "phone_thumb": {
+      const hue = (parseInt(String(args.id).slice(1)) * 47) % 360;
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" fill="hsl(${hue},55%,45%)"/><circle cx="70" cy="28" r="12" fill="hsl(${hue},80%,80%)"/><path d="M0 80 L30 50 L55 72 L75 56 L96 76 L96 96 L0 96Z" fill="hsl(${hue},45%,28%)"/></svg>`;
+      return "data:image/svg+xml;base64," + btoa(svg);
+    }
+    case "phone_move": {
+      const items: { id: string; size: number }[] = args.items;
+      const totalBytes = items.reduce((a, i) => a + i.size, 0);
+      let bytes = 0;
+      for (let i = 0; i < items.length; i++) {
+        for (let k = 1; k <= 5; k++) {
+          await wait(120);
+          emit("phone-progress", { done: i, total: items.length, bytes: bytes + (items[i].size * k) / 5, totalBytes, current: "file" });
+        }
+        bytes += items[i].size;
+        if (args.remove) phoneMoved.add(items[i].id);
+      }
+      return { copied: items.length, removed: args.remove ? items.length : 0, failed: 0, copiedBytes: totalBytes, freedOnPhone: args.remove ? totalBytes : 0, folder: "C:\\Users\\me\\Pictures\\From phone\\Pixel 8", errors: [] };
+    }
+    case "phone_disconnect":
+    case "phone_cancel":
+    case "phone_forget":
+      return null;
     case "recycle_bin_info":
       return { size: 3.2 * GB, items: 128 };
     case "get_history":

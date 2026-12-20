@@ -14,6 +14,7 @@ Find what's filling your phone and clean it up safely. Native Kotlin app built w
 | **Similar photos** | Burst shots and near-identical pictures grouped by a perceptual hash, with the sharpest one suggested to keep; possibly blurry camera photos on a second tab |
 | **Chat media** | WhatsApp, WhatsApp Business and Telegram photos, videos, voice notes, documents and viewed statuses, filtered by app and type, with "select 3+ months old" |
 | **App storage** | Every app's size, data and cache, biggest first, with the apps worth clearing. Tap one to open its settings and clear the cache (Android lets only you do that). Needs Usage access, which Declutter asks for |
+| **Connect to PC** | With Declutter for Windows on the same Wi-Fi, the PC sees the phone's storage and biggest videos and photos and can move them to the PC. The PC checks the phone with a pairing code the first time, you tap Allow for each session, and the connection is encrypted. A file only goes to Declutter's trash after the PC confirms its copy matches. Works only while the screen is open |
 | **Trash** | Everything Declutter removes waits here for 30 days and can be restored |
 | **History** | Every clean-up and restore, plus total space freed |
 | **Settings** | Low storage alert (checked daily, at 5–20% free), an optional weekly clean-up reminder that scans in the background and says how much you could free, System/Light/Dark theme, a button to add the widget, and an update check |
@@ -28,7 +29,7 @@ Find what's filling your phone and clean it up safely. Native Kotlin app built w
 - In a group of similar photos at least one is always kept.
 - Photo analysis runs on the phone, a few photos at a time. Signatures are cached in the app's cache folder so later checks only look at new photos.
 - Scans list several folders at once; shared storage answers requests in parallel.
-- No account, no analytics. Your files never leave the phone. The only network request is the optional daily update check (Settings → Check for new versions), which asks GitHub for the latest release and can be turned off.
+- No account, no analytics. Your files only leave the phone when you send them to your own PC with Connect to PC, over your local network. The only internet request is the optional daily update check (Settings → Check for new versions), which asks GitHub for the latest release and can be turned off.
 
 ## Requirements
 
@@ -82,6 +83,7 @@ app/src/main/java/app/declutter/
 │   └── usecase/             Move to trash, clean junk, empty trash (+ history logging)
 ├── data/
 │   ├── apps/                AppStorageRepository (app sizes via StorageStatsManager)
+│   ├── link/                Connect to PC: HTTPS server, key in Android Keystore, media list
 │   ├── storage/             SafetyRules, StorageScanner, ScanResult, ScanRepository, DuplicateFinder, StorageHistoryRepository
 │   ├── junk/                JunkRepository
 │   ├── trash/               TrashRepository (own recycle bin with JSON index)

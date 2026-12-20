@@ -3,6 +3,7 @@ mod cloud;
 mod devjunk;
 mod duplicates;
 mod junk;
+mod phone;
 mod preview;
 mod safety;
 mod scanner;
@@ -21,6 +22,8 @@ struct AppState {
     scan: Mutex<Option<ScanData>>,
     busy: AtomicBool,
     cancel: Arc<AtomicBool>,
+    phone: Mutex<Option<Arc<phone::Session>>>,
+    phone_cancel: AtomicBool,
 }
 
 // ---------- shared shapes sent to the UI ----------
@@ -351,6 +354,207 @@ async fn make_online_only(app: AppHandle, paths: Vec<String>) -> Result<CleanRes
     Ok(r)
 }
 
+// ---------- phone ----------
+
+fn phones_path(app: &AppHandle) -> Option<PathBuf> {
+    let dir = app.path().app_data_dir().ok()?;
+    std::fs::create_dir_all(&dir).ok()?;
+    Some(dir.join("phones.json"))
+}
+
+fn known_phones(app: &AppHandle) -> Vec<phone::KnownPhone> {
+    phones_path(app)
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+
+fn remember_phone(app: &AppHandle, p: phone::KnownPhone) {
+    let mut list = known_phones(app);
+    list.retain(|k| k.fingerprint != p.fingerprint);
+    list.insert(0, p);
+    if let (Some(path), Ok(s)) = (phones_path(app), serde_json::to_string_pretty(&list)) {
+        let _ = std::fs::write(path, s);
+    }
+}
+
+fn session(app: &AppHandle) -> Result<Arc<phone::Session>, String> {
+    app.state::<AppState>().phone.lock().unwrap().clone().ok_or_else(|| "Not connected to a phone".into())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PhoneList {
+    found: Vec<phone::FoundPhone>,
+    known: Vec<phone::KnownPhone>,
+}
+
+/// Phones with Connect to PC open on this network, and phones paired before.
+#[tauri::command]
+async fn phone_find(app: AppHandle) -> Result<PhoneList, String> {
+    let found = tauri::async_runtime::spawn_blocking(|| phone::find(std::time::Duration::from_secs(3)))
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(PhoneList { found, known: known_phones(&app) })
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PhoneInfo {
+    name: String,
+    storage: phone::Storage,
+}
+
+/// Connects and waits for the user to tap Allow on the phone; the number to
+/// compare arrives as a "phone-check" event meanwhile.
+#[tauri::command]
+async fn phone_connect(app: AppHandle, addr: String, code: Option<String>) -> Result<PhoneInfo, String> {
+    let known = known_phones(&app);
+    let pc_name = std::env::var("COMPUTERNAME").unwrap_or_else(|_| "this PC".into());
+    let app2 = app.clone();
+    let (session, info) = tauri::async_runtime::spawn_blocking(move || {
+        phone::connect(&addr, code.as_deref().filter(|c| !c.trim().is_empty()), &known, &pc_name, |check| {
+            let _ = app2.emit("phone-check", check.to_string());
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    remember_phone(&app, info);
+    let session = Arc::new(session);
+    let s2 = session.clone();
+    let storage = tauri::async_runtime::spawn_blocking(move || s2.storage()).await.map_err(|e| e.to_string())??;
+    let name = session.name.clone();
+    *app.state::<AppState>().phone.lock().unwrap() = Some(session);
+    Ok(PhoneInfo { name, storage })
+}
+
+#[tauri::command]
+fn phone_disconnect(state: State<AppState>) {
+    state.phone_cancel.store(true, Ordering::Relaxed);
+    *state.phone.lock().unwrap() = None;
+}
+
+#[tauri::command]
+async fn phone_media(app: AppHandle) -> Result<Vec<phone::MediaItem>, String> {
+    let s = session(&app)?;
+    tauri::async_runtime::spawn_blocking(move || s.media()).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn phone_storage(app: AppHandle) -> Result<phone::Storage, String> {
+    let s = session(&app)?;
+    tauri::async_runtime::spawn_blocking(move || s.storage()).await.map_err(|e| e.to_string())?
+}
+
+/// A small JPEG preview as a data URL.
+#[tauri::command]
+async fn phone_thumb(app: AppHandle, id: String) -> Result<String, String> {
+    use base64::Engine;
+    let s = session(&app)?;
+    let bytes = tauri::async_runtime::spawn_blocking(move || s.thumb(&id)).await.map_err(|e| e.to_string())??;
+    Ok(format!("data:image/jpeg;base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
+}
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+struct PhoneProgress {
+    done: usize,
+    total: usize,
+    bytes: u64,
+    total_bytes: u64,
+    current: String,
+}
+
+#[derive(Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+struct PhoneMoveResult {
+    /// Copied to this PC and checked.
+    copied: usize,
+    /// Of those, moved to the phone's trash.
+    removed: usize,
+    failed: usize,
+    copied_bytes: u64,
+    freed_on_phone: u64,
+    folder: String,
+    errors: Vec<String>,
+}
+
+/// Copies `items` into Pictures\From phone and checks each copy. With
+/// `remove`, each checked file then goes to the phone's Declutter trash.
+#[tauri::command]
+async fn phone_move(app: AppHandle, items: Vec<phone::MediaItem>, remove: bool) -> Result<PhoneMoveResult, String> {
+    let s = session(&app)?;
+    let folder = dirs::picture_dir()
+        .or_else(dirs::home_dir)
+        .ok_or("No Pictures folder")?
+        .join("From phone")
+        .join(phone::safe_file_name(&s.name));
+    app.state::<AppState>().phone_cancel.store(false, Ordering::Relaxed);
+    let app2 = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let cancel = &app2.state::<AppState>().phone_cancel;
+        let total_bytes: u64 = items.iter().map(|i| i.size).sum();
+        let mut r = PhoneMoveResult { folder: folder.to_string_lossy().to_string(), ..Default::default() };
+        let mut bytes = 0u64;
+        let mut last_emit = std::time::Instant::now();
+        for (i, item) in items.iter().enumerate() {
+            if cancel.load(Ordering::Relaxed) {
+                break;
+            }
+            let emit = |bytes: u64| PhoneProgress { done: i, total: items.len(), bytes, total_bytes, current: item.name.clone() };
+            let _ = app2.emit("phone-progress", emit(bytes));
+            let started_at = bytes;
+            let copied = s.download(item, &folder, cancel, |n| {
+                bytes += n;
+                if last_emit.elapsed().as_millis() > 200 {
+                    last_emit = std::time::Instant::now();
+                    let _ = app2.emit("phone-progress", emit(bytes));
+                }
+            });
+            match copied {
+                Ok((_, sha)) => {
+                    r.copied += 1;
+                    r.copied_bytes += item.size;
+                    if remove {
+                        match s.trash(&item.id, &sha) {
+                            Ok(freed) => {
+                                r.removed += 1;
+                                r.freed_on_phone += freed;
+                            }
+                            Err(e) => r.errors.push(format!("{}: copied, but kept on the phone ({e})", item.name)),
+                        }
+                    }
+                }
+                Err(e) => {
+                    bytes = started_at + item.size;
+                    if e != "Stopped" {
+                        r.failed += 1;
+                        r.errors.push(format!("{}: {e}", item.name));
+                    }
+                }
+            }
+        }
+        let _ = app2.emit("phone-progress", PhoneProgress { done: items.len(), total: items.len(), bytes, total_bytes, current: String::new() });
+        Ok(r)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn phone_cancel(state: State<AppState>) {
+    state.phone_cancel.store(true, Ordering::Relaxed);
+}
+
+#[tauri::command]
+fn phone_forget(app: AppHandle, fingerprint: String) {
+    let mut list = known_phones(&app);
+    list.retain(|k| k.fingerprint != fingerprint);
+    if let (Some(path), Ok(s)) = (phones_path(&app), serde_json::to_string_pretty(&list)) {
+        let _ = std::fs::write(path, s);
+    }
+}
+
 // ---------- developer projects & empty folders ----------
 
 /// Runs `f` on the last scan, off the UI thread.
@@ -599,6 +803,15 @@ pub fn run() {
             open_release_page,
             cloud_overview,
             make_online_only,
+            phone_find,
+            phone_connect,
+            phone_disconnect,
+            phone_media,
+            phone_storage,
+            phone_thumb,
+            phone_move,
+            phone_cancel,
+            phone_forget,
             get_history,
         ])
         .run(tauri::generate_context!())

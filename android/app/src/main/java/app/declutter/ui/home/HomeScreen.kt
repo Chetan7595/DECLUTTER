@@ -24,6 +24,7 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.Computer
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Radar
 import androidx.compose.material.icons.outlined.Schedule
@@ -241,6 +242,11 @@ private fun PhotosAndChatsCard(state: HomeUiState, onOpenRoute: (String) -> Unit
             "App storage",
             "Which apps use the most space and cache",
         ) { onOpenRoute(Routes.APPS) }
+        ShortcutRow(
+            Icons.Outlined.Computer,
+            "Connect to PC",
+            "Move big videos and photos to your PC over Wi-Fi",
+        ) { onOpenRoute(Routes.PC_LINK) }
     }
 }
 
