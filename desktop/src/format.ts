@@ -16,7 +16,10 @@ export function ago(secs: number): string {
   if (d < 1) return "today";
   if (d < 2) return "yesterday";
   if (d < 31) return `${Math.floor(d)} days ago`;
-  if (d < 365) return `${Math.floor(d / 30.4)} months ago`;
+  if (d < 365) {
+    const m = Math.floor(d / 30.4);
+    return m < 2 ? "a month ago" : `${m} months ago`;
+  }
   const y = d / 365;
   return `${y < 2 ? "over a year" : `${Math.floor(y)} years`} ago`;
 }
