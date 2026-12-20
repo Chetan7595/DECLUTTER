@@ -93,6 +93,8 @@ Each app has its own README with build steps and its own `.gitignore`.
 
 - **Android CI**, **Windows CI** and **Linux CI** run on every pull request and test the app it touches; for an app that wasn't changed, the tests are skipped. Linux CI also builds the `.deb` and AppImage.
 - `main` only accepts pull requests whose **Android tests**, **Windows tests**, **Linux tests** and **CodeQL** checks pass.
+- **Dependabot** opens weekly update PRs for npm, Cargo, Gradle and Actions, and security fixes as soon as they're published. **Android dependency graph** sends the Android libraries to GitHub so Dependabot can check them too. Actions are pinned to commit SHAs.
+- Found a security problem? See [SECURITY.md](SECURITY.md).
 - **Release:** bump the version in both apps, merge, then push a tag such as `v0.4.0`. GitHub builds the signed APK, the Windows installer and the Linux packages, checks the APK signature, and publishes the release.
   - Release notes come from `docs/releases/v0.4.0.md` if that file exists. Otherwise they are written from the merged pull requests.
   - A tag with a suffix, such as `v0.4.0-rc.1`, becomes a pre-release.
