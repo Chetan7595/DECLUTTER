@@ -1,7 +1,7 @@
 name: Release
 
-# Push a tag like v0.4.0 to build the signed APK and the Windows installer and
-# publish them as a GitHub release. The tag must match the version in both apps.
+# Push a tag like v0.4.0 to build the signed APK, the Windows installer and the
+# Linux packages (.deb and AppImage) and publish them as a GitHub release. The tag must match the version in both apps.
 #
 # - Release notes come from docs/releases/<tag>.md if that file exists,
 #   otherwise GitHub writes them from the merged pull requests.
@@ -165,8 +165,54 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  linux:
+    needs: check
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - *checkout
+
+      - name: System libraries
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf file
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri
+
+      - name: Install packages
+        run: npm ci
+
+      - name: Rust tests
+        working-directory: desktop/src-tauri
+        run: cargo test --lib
+
+      - name: Build .deb and AppImage
+        run: npx tauri build --bundles deb,appimage
+
+      - name: Collect packages
+        run: |
+          v=${{ needs.check.outputs.version }}
+          mkdir -p ../dist
+          cp src-tauri/target/release/bundle/deb/Declutter_${v}_amd64.deb ../dist/
+          cp src-tauri/target/release/bundle/appimage/Declutter_${v}_amd64.AppImage ../dist/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
+
   publish:
-    needs: [check, android, windows]
+    needs: [check, android, windows, linux]
     if: ${{ !contains(github.ref_name, '-test') }}
     runs-on: ubuntu-latest
     permissions:

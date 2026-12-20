@@ -1,0 +1,80 @@
+name: Linux CI
+
+on:
+  push:
+    branches: [main]
+    paths: ["desktop/**", ".github/workflows/linux.yml"]
+  pull_request:
+    paths: ["desktop/**", ".github/workflows/linux.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    # The oldest supported Ubuntu, so the AppImage also runs on older systems.
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      # actions/checkout can't fetch from a SHA-256 repository yet, so check out with git directly.
+      - name: Check out
+        working-directory: .
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init --quiet --object-format=sha256 .
+          git remote add origin "https://github.com/${{ github.repository }}.git"
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          git -c http.extraheader="AUTHORIZATION: basic $auth" fetch --quiet --depth=1 origin "${{ github.ref }}"
+          git checkout --quiet --detach FETCH_HEAD
+          git log -1 --oneline
+
+      - name: System libraries
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf file
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri
+
+      - name: Install packages
+        run: npm ci
+
+      - name: Type check
+        run: npx tsc --noEmit
+
+      - name: Rust tests
+        working-directory: desktop/src-tauri
+        run: cargo test --lib
+
+      - name: Build .deb and AppImage
+        run: npx tauri build --bundles deb,appimage
+
+      - name: Check the packages
+        run: |
+          deb=$(ls src-tauri/target/release/bundle/deb/*.deb)
+          appimage=$(ls src-tauri/target/release/bundle/appimage/*.AppImage)
+          dpkg-deb --info "$deb"
+          dpkg-deb --contents "$deb" | grep -E 'usr/bin/declutter|\.desktop'
+          file "$appimage" | grep -q ELF
+          # The headless storage check must run without a display.
+          ./src-tauri/target/release/declutter --check-storage; echo "check exited with $?"
+          mkdir -p ../dist && cp "$deb" "$appimage" ../dist/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-packages
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7

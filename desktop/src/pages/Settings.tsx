@@ -4,6 +4,7 @@ import { AlertsView, api } from "../api";
 import { Checkbox, PageHeader, useUI } from "../components/ui";
 import { bytes } from "../format";
 import { APP_VERSION, UpdateState } from "../update";
+import { SYSTEM, isLinux } from "../platform";
 
 const THRESHOLDS = [5, 10, 15, 20];
 
@@ -32,7 +33,12 @@ export default function Settings({ updates }: { updates: UpdateState }) {
   const test = async () => {
     try {
       await api.testNotification();
-      toast("info", "Sent. If nothing appeared, check that notifications are on for Declutter in Windows Settings.");
+      toast(
+        "info",
+        isLinux
+          ? "Sent. If nothing appeared, check that notifications are on in your system settings."
+          : "Sent. If nothing appeared, check that notifications are on for Declutter in Windows Settings.",
+      );
     } catch (e) {
       toast("error", String(e));
     }
@@ -64,7 +70,7 @@ export default function Settings({ updates }: { updates: UpdateState }) {
               {saving && <Loader2 size={14} className="animate-spin text-muted" />}
             </div>
             <div className="text-sm text-muted mt-1 leading-relaxed">
-              Once a day, Windows runs a quick check (no scan) and shows a notification when a drive is almost full. If the PC is off at
+              Once a day, {SYSTEM} runs a quick check (no scan) and shows a notification when a drive is almost full. If the PC is off at
               noon, the check runs soon after you turn it on. USB sticks and SD cards are ignored.
             </div>
           </div>
@@ -109,7 +115,9 @@ export default function Settings({ updates }: { updates: UpdateState }) {
               <CalendarClock size={15} className={view.taskScheduled ? "text-good" : "text-warn"} />
               <span className="text-muted">
                 {view.taskScheduled
-                  ? "Daily check is set up in Windows Task Scheduler (\"Declutter storage check\")."
+                  ? isLinux
+                    ? "Daily check is set up as a systemd timer (\"declutter-storage-check\")."
+                    : "Daily check is set up in Windows Task Scheduler (\"Declutter storage check\")."
                   : "The daily check isn't set up. Turn the alert off and on again to retry."}
               </span>
             </div>

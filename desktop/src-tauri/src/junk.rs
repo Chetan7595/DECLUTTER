@@ -1,6 +1,7 @@
-﻿//! Known places where Windows and apps leave throw-away files.
-//! Temporary files and caches are deleted directly (apps recreate them);
-//! old installers in Downloads are the user's files, so they go to the Recycle Bin.
+﻿//! Known places where the system and apps leave throw-away files, on Windows
+//! and on Linux. Temporary files and caches are deleted directly (apps
+//! recreate them); old installers in Downloads are the user's files, so they
+//! go to the Recycle Bin (the Trash on Linux).
 
 use crate::safety;
 use crate::scanner::{now_secs, unix_secs};
@@ -21,8 +22,17 @@ pub struct JunkCategory {
     pub recommended: bool,
 }
 
+#[derive(PartialEq)]
+enum Os {
+    Any,
+    Windows,
+    Linux,
+}
+
 pub(crate) struct Def {
     pub(crate) id: &'static str,
+    /// Where this kind of junk exists.
+    os: Os,
     name: &'static str,
     description: &'static str,
     recycle: bool,
@@ -39,6 +49,7 @@ pub(crate) struct Def {
 pub(crate) const DEFS: &[Def] = &[
     Def {
         id: "user-temp",
+        os: Os::Any,
         name: "Temporary files",
         description: "Leftovers that apps put in your Temp folder. Files used in the last 24 hours are kept.",
         recycle: false,
@@ -50,6 +61,7 @@ pub(crate) const DEFS: &[Def] = &[
     },
     Def {
         id: "browser-cache",
+        os: Os::Windows,
         name: "Browser cache",
         description: "Cached web pages and images from Chrome, Edge and Brave. Sites may load a little slower the first time afterwards. Close your browser first for the best result.",
         recycle: false,
@@ -61,6 +73,7 @@ pub(crate) const DEFS: &[Def] = &[
     },
     Def {
         id: "crash-dumps",
+        os: Os::Any,
         name: "Crash reports",
         description: "Memory dumps and error reports saved when apps crashed.",
         recycle: false,
@@ -72,6 +85,7 @@ pub(crate) const DEFS: &[Def] = &[
     },
     Def {
         id: "windows-temp",
+        os: Os::Windows,
         name: "Windows temporary files",
         description: "Temporary files Windows keeps in C:\\Windows\\Temp. Some need administrator rights and will be skipped.",
         recycle: false,
@@ -83,6 +97,7 @@ pub(crate) const DEFS: &[Def] = &[
     },
     Def {
         id: "update-cache",
+        os: Os::Windows,
         name: "Windows Update downloads",
         description: "Update packages that were already installed. Needs administrator rights.",
         recycle: false,
@@ -94,6 +109,7 @@ pub(crate) const DEFS: &[Def] = &[
     },
     Def {
         id: "dev-caches",
+        os: Os::Any,
         name: "Developer caches",
         description: "Packages downloaded by npm, pip, Yarn, NuGet, Cargo and Go, and Go's build cache. They are downloaded again the next time a project needs them. Files used in the last 7 days are kept.",
         recycle: false,
@@ -105,6 +121,7 @@ pub(crate) const DEFS: &[Def] = &[
     },
     Def {
         id: "old-installers",
+        os: Os::Windows,
         name: "Old installers in Downloads",
         description: "Setup files and archives in Downloads older than 30 days. These go to the Recycle Bin so you can get them back.",
         recycle: true,
@@ -114,9 +131,54 @@ pub(crate) const DEFS: &[Def] = &[
         exts: &["exe", "msi", "msix", "zip", "rar", "7z", "iso"],
         shallow: true,
     },
+    Def {
+        id: "browser-cache",
+        os: Os::Linux,
+        name: "Browser cache",
+        description: "Cached web pages and images from Chrome, Chromium, Edge, Brave and Firefox. Sites may load a little slower the first time afterwards. Close your browser first for the best result.",
+        recycle: false,
+        needs_admin: false,
+        recommended: true,
+        min_age_days: 0,
+        exts: &[],
+        shallow: false,
+    },
+    Def {
+        id: "thumbnails",
+        os: Os::Linux,
+        name: "Thumbnails",
+        description: "Small previews of pictures and videos that your file manager saved. They're made again when needed. Previews not used for 30 days are removed.",
+        recycle: false,
+        needs_admin: false,
+        recommended: true,
+        min_age_days: 30,
+        exts: &[],
+        shallow: false,
+    },
+    Def {
+        id: "old-installers",
+        os: Os::Linux,
+        name: "Old installers in Downloads",
+        description: "Packages, AppImages and archives in Downloads older than 30 days. These go to the Trash so you can get them back.",
+        recycle: true,
+        needs_admin: false,
+        recommended: false,
+        min_age_days: 30,
+        exts: &["deb", "rpm", "appimage", "run", "flatpakref", "zip", "rar", "7z", "iso"],
+        shallow: true,
+    },
 ];
 
+/// The kinds of junk this system has.
+pub(crate) fn defs() -> impl Iterator<Item = &'static Def> {
+    let here = if cfg!(windows) { Os::Windows } else { Os::Linux };
+    DEFS.iter().filter(move |d| d.os == Os::Any || d.os == here)
+}
+
 fn roots(id: &str) -> Vec<PathBuf> {
+    if !cfg!(windows) {
+        return linux_roots(id);
+    }
     let local = dirs::data_local_dir();
     let mut out = vec![];
     match id {
@@ -184,10 +246,91 @@ fn roots(id: &str) -> Vec<PathBuf> {
     out
 }
 
+/// Linux: caches under `~/.cache` (XDG_CACHE_HOME), crash reports in
+/// `/var/crash`, and the same developer caches as on Windows.
+fn linux_roots(id: &str) -> Vec<PathBuf> {
+    let home = dirs::home_dir();
+    let cache = dirs::cache_dir();
+    let mut out = vec![];
+    match id {
+        "user-temp" => out.push(std::env::temp_dir()),
+        "crash-dumps" => out.push(PathBuf::from("/var/crash")),
+        "thumbnails" => {
+            if let Some(c) = &cache {
+                out.push(c.join("thumbnails"));
+            }
+        }
+        "browser-cache" => {
+            if let Some(c) = &cache {
+                // Chromium-based browsers: one folder per profile.
+                for browser in ["google-chrome", "chromium", "microsoft-edge", "BraveSoftware/Brave-Browser"] {
+                    let Ok(rd) = std::fs::read_dir(c.join(browser)) else { continue };
+                    for profile in rd.flatten() {
+                        for sub in ["Cache/Cache_Data", "Code Cache", "GPUCache"] {
+                            let p = profile.path().join(sub);
+                            if p.is_dir() {
+                                out.push(p);
+                            }
+                        }
+                    }
+                }
+                if let Ok(rd) = std::fs::read_dir(c.join("mozilla/firefox")) {
+                    for profile in rd.flatten() {
+                        let p = profile.path().join("cache2");
+                        if p.is_dir() {
+                            out.push(p);
+                        }
+                    }
+                }
+            }
+        }
+        "dev-caches" => {
+            if let Some(c) = &cache {
+                for sub in ["pip", "yarn", "go-build"] {
+                    out.push(c.join(sub));
+                }
+            }
+            if let Some(h) = &home {
+                out.push(h.join(".npm/_cacache"));
+                out.push(h.join(".local/share/NuGet/v3-cache"));
+            }
+            let cargo_home = std::env::var_os("CARGO_HOME").map(PathBuf::from).or_else(|| home.as_ref().map(|h| h.join(".cargo")));
+            if let Some(c) = cargo_home {
+                out.push(c.join("registry").join("cache"));
+            }
+        }
+        "old-installers" => {
+            if let Some(d) = dirs::download_dir() {
+                out.push(d);
+            }
+        }
+        _ => {}
+    }
+    out
+}
+
+/// Linux: only the user's own files. `/tmp` and `/var/crash` are shared, and
+/// names starting with a dot there are locks and sockets of running programs.
+#[cfg(unix)]
+fn mine(path: &Path, meta: &std::fs::Metadata) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    static UID: std::sync::OnceLock<Option<u32>> = std::sync::OnceLock::new();
+    let uid = *UID.get_or_init(|| dirs::home_dir().and_then(|h| std::fs::metadata(h).ok()).map(|m| m.uid()));
+    let shared = path.starts_with("/tmp") || path.starts_with("/var");
+    let dotted = shared && path.components().any(|c| c.as_os_str().to_string_lossy().starts_with('.'));
+    uid == Some(meta.uid()) && !dotted
+}
+
+#[cfg(not(unix))]
+fn mine(_path: &Path, _meta: &std::fs::Metadata) -> bool {
+    true
+}
+
 pub(crate) fn collect(def: &Def) -> Vec<(PathBuf, u64)> {
     let cutoff = now_secs() - def.min_age_days * 86_400;
     let keep = |path: &Path, meta: &std::fs::Metadata| {
-        if safety::is_cloud_placeholder(safety::attributes(meta)) {
+        // Only plain files: never sockets, pipes or devices.
+        if !meta.is_file() || !mine(path, meta) || safety::is_cloud_placeholder(safety::attributes(meta)) {
             return false;
         }
         if !def.exts.is_empty() {
@@ -264,10 +407,10 @@ fn walk(roots: Vec<PathBuf>, deep: bool, keep: impl Fn(&Path, &std::fs::Metadata
 /// Every category is listed on its own thread; they look in different folders.
 pub fn scan_all() -> Vec<JunkCategory> {
     let found: Vec<Vec<(PathBuf, u64)>> = std::thread::scope(|scope| {
-        let handles: Vec<_> = DEFS.iter().map(|d| scope.spawn(move || collect(d))).collect();
+        let handles: Vec<_> = defs().map(|d| scope.spawn(move || collect(d))).collect();
         handles.into_iter().map(|h| h.join().unwrap_or_default()).collect()
     });
-    DEFS.iter()
+    defs()
         .zip(found)
         .map(|(d, files)| {
             JunkCategory {
@@ -327,7 +470,7 @@ pub fn recycle(paths: &[(PathBuf, u64)]) -> CleanResult {
 
 pub fn clean(ids: &[String]) -> CleanResult {
     let mut total = CleanResult::default();
-    for def in DEFS.iter().filter(|d| ids.iter().any(|i| i == d.id)) {
+    for def in defs().filter(|d| ids.iter().any(|i| i == d.id)) {
         let files = collect(def);
         if def.recycle {
             let r = recycle(&files);
@@ -355,11 +498,42 @@ pub fn clean(ids: &[String]) -> CleanResult {
 fn remove_empty_dirs(dir: &Path, is_root: bool) {
     let Ok(rd) = std::fs::read_dir(dir) else { return };
     for e in rd.flatten() {
-        if e.file_type().map(|t| t.is_dir() && !t.is_symlink()).unwrap_or(false) {
+        // Folders named with a dot are often a running program's (e.g. /tmp/.X11-unix).
+        let dotted = e.file_name().to_string_lossy().starts_with('.');
+        if !dotted && e.file_type().map(|t| t.is_dir() && !t.is_symlink()).unwrap_or(false) {
             remove_empty_dirs(&e.path(), false);
         }
     }
     if !is_root {
         let _ = std::fs::remove_dir(dir); // fails harmlessly if not empty
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_system_has_its_own_list_without_repeats() {
+        for os in [Os::Windows, Os::Linux] {
+            let ids: Vec<&str> = DEFS.iter().filter(|d| d.os == Os::Any || d.os == os).map(|d| d.id).collect();
+            let mut unique = ids.clone();
+            unique.sort();
+            unique.dedup();
+            assert_eq!(ids.len(), unique.len(), "an id repeats in {ids:?}");
+            for common in ["user-temp", "browser-cache", "crash-dumps", "dev-caches", "old-installers"] {
+                assert!(ids.contains(&common), "{common} missing");
+            }
+        }
+        let here: Vec<&str> = defs().map(|d| d.id).collect();
+        assert_eq!(here.contains(&"windows-temp"), cfg!(windows));
+        assert_eq!(here.contains(&"thumbnails"), !cfg!(windows));
+    }
+
+    #[test]
+    fn linux_installers_go_to_the_trash_and_name_it() {
+        let d = DEFS.iter().find(|d| d.id == "old-installers" && d.os == Os::Linux).unwrap();
+        assert!(d.recycle && d.exts.contains(&"deb") && d.exts.contains(&"appimage"));
+        assert!(d.description.contains("Trash") && !d.description.contains("Recycle Bin"));
     }
 }

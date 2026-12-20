@@ -10,6 +10,7 @@ import { ago, bytes, num } from "../format";
 import type { Page } from "../App";
 import BeforeAfter from "../components/BeforeAfter";
 import { PreviewButton, PreviewModal, PreviewTarget } from "../components/Preview";
+import { SHOW_IN } from "../platform";
 
 // Kept between page visits so results aren't lost when switching tabs.
 let cached: { root: string; groups: FileItem[][] } | null = null;
@@ -173,7 +174,7 @@ export default function Duplicates({ go }: { go: (p: Page) => void }) {
                     {!sel.has(f.path) && <span className="chip bg-good/10 text-good">Keep</span>}
                     <PreviewButton onClick={() => setPreview({ path: f.path, name: f.name, size: f.size })} />
                     <button
-                      title="Show in File Explorer"
+                      title={SHOW_IN}
                       className="w-8 h-8 rounded-md grid place-items-center text-muted hover:text-accent hover:bg-card"
                       onClick={(e) => {
                         e.stopPropagation();

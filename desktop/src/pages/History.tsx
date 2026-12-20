@@ -4,6 +4,7 @@ import { api, HistoryEntry } from "../api";
 import { useStore } from "../store";
 import { Empty, PageHeader } from "../components/ui";
 import { bytes, date, num } from "../format";
+import { BIN } from "../platform";
 
 export default function History() {
   const { version } = useStore();
@@ -18,10 +19,10 @@ export default function History() {
     <div className="animate-rise">
       <PageHeader
         title="History"
-        subtitle="Everything Declutter has removed. Files sent to the Recycle Bin can be restored from there."
+        subtitle={`Everything Declutter has removed. Files sent to the ${BIN} can be restored from there.`}
         actions={
           <button className="btn-ghost" onClick={() => api.openRecycleBin()}>
-            <Undo2 size={15} /> Open Recycle Bin
+            <Undo2 size={15} /> Open {BIN}
           </button>
         }
       />
@@ -56,7 +57,7 @@ export default function History() {
                 <div className="font-medium truncate">{i.action}</div>
                 <div className="text-sm text-muted">
                   {date(i.time)} · {num(i.files)} files{i.failed ? ` · ${num(i.failed)} skipped` : ""}
-                  {i.toRecycleBin ? " · in Recycle Bin" : ""}
+                  {i.toRecycleBin ? ` · in ${BIN}` : ""}
                 </div>
               </div>
               <div className="font-semibold tabular-nums">{bytes(i.bytes)}</div>

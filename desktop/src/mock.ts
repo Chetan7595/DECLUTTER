@@ -1,3 +1,5 @@
+import { isLinux } from "./platform";
+
 // Demo data so the interface can be previewed in a normal browser.
 // The desktop app never uses this file's data: it talks to the Rust backend.
 
@@ -134,6 +136,11 @@ export async function mockCall(cmd: string, args: any = {}): Promise<unknown> {
   await wait(120);
   switch (cmd) {
     case "get_drives":
+      if (isLinux)
+        return [
+          { name: "System", mount: "/", total: 476 * GB, free: demoFreeC, fileSystem: "ext4", removable: false },
+          { name: "data", mount: "/mnt/data", total: 931 * GB, free: 402 * GB, fileSystem: "ext4", removable: false },
+        ];
       return [
         { name: "Windows", mount: "C:\\", total: 476 * GB, free: demoFreeC, fileSystem: "NTFS", removable: false },
         { name: "Data", mount: "D:\\", total: 931 * GB, free: 402 * GB, fileSystem: "NTFS", removable: false },

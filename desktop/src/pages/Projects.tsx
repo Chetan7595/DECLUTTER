@@ -7,6 +7,7 @@ import NeedScan from "../components/NeedScan";
 import { ago, bytes, num } from "../format";
 import type { Page } from "../App";
 import BeforeAfter from "../components/BeforeAfter";
+import { BIN, SHOW_IN } from "../platform";
 
 type Tab = "build" | "empty";
 const IDLE_DAYS = 90;
@@ -65,7 +66,7 @@ export default function Projects({ go }: { go: (p: Page) => void }) {
       title: `Delete ${num(devSelected.length)} build folder${devSelected.length > 1 ? "s" : ""} (${bytes(size)})?`,
       body: (
         <>
-          They are deleted directly, not moved to the Recycle Bin. Your source code is not touched.
+          They are deleted directly, not moved to the {BIN}. Your source code is not touched.
           <p className="mt-2">To get them back, run {tools.join(", ")} in the project.</p>
         </>
       ),
@@ -86,15 +87,15 @@ export default function Projects({ go }: { go: (p: Page) => void }) {
 
   const removeEmpty = async () => {
     const ok = await confirm({
-      title: `Move ${num(emptySelected.length)} empty folder${emptySelected.length > 1 ? "s" : ""} to the Recycle Bin?`,
+      title: `Move ${num(emptySelected.length)} empty folder${emptySelected.length > 1 ? "s" : ""} to the ${BIN}?`,
       body: "Each folder is checked again first. Anything that isn't empty any more is left alone.",
-      confirm: "Move to Recycle Bin",
+      confirm: `Move to ${BIN}`,
     });
     if (!ok) return;
     setBusy(true);
     try {
       const r = await api.removeEmptyFolders(emptySelected.map((f) => f.path));
-      report(r, `Moved ${num(r.removed)} empty folder${r.removed === 1 ? "" : "s"} to the Recycle Bin.`);
+      report(r, `Moved ${num(r.removed)} empty folder${r.removed === 1 ? "" : "s"} to the ${BIN}.`);
     } catch (e) {
       toast("error", String(e));
     } finally {
@@ -187,7 +188,7 @@ export default function Projects({ go }: { go: (p: Page) => void }) {
                     <div className="text-sm text-muted w-48 text-right whitespace-nowrap">
                       {f.lastActivity ? `changed ${ago(f.lastActivity)}` : "no source files"}
                     </div>
-                    <button className="btn-ghost h-8 px-2" title="Show in Explorer" onClick={(e) => { e.preventDefault(); api.showInExplorer(f.path); }}>
+                    <button className="btn-ghost h-8 px-2" title={SHOW_IN} onClick={(e) => { e.preventDefault(); api.showInExplorer(f.path); }}>
                       <FolderOpen size={15} />
                     </button>
                     <div className="text-right w-24 shrink-0">
@@ -245,7 +246,7 @@ export default function Projects({ go }: { go: (p: Page) => void }) {
             </div>
             <button className="btn-primary h-10 px-5" disabled={busy} onClick={tab === "build" ? removeDev : removeEmpty}>
               {busy ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />}
-              {tab === "build" ? "Delete build folders" : "Move to Recycle Bin"}
+              {tab === "build" ? "Delete build folders" : `Move to ${BIN}`}
             </button>
           </div>
         </div>

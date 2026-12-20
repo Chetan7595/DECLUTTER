@@ -6,6 +6,7 @@ import { Bar, PageHeader, useUI } from "../components/ui";
 import NeedScan from "../components/NeedScan";
 import { bytes, num } from "../format";
 import type { Page } from "../App";
+import { OPEN_IN } from "../platform";
 
 const PALETTE = ["#3b82f6", "#10b981", "#f59e0b", "#8b5cf6", "#ef4444", "#06b6d4", "#ec4899", "#84cc16", "#f97316", "#6366f1"];
 
@@ -97,7 +98,7 @@ export default function SpaceMap({ go }: { go: (p: Page) => void }) {
         actions={
           view && (
             <button className="btn-ghost" onClick={() => api.showInExplorer(view.path)}>
-              <ExternalLink size={15} /> Open in Explorer
+              <ExternalLink size={15} /> {OPEN_IN}
             </button>
           )
         }
