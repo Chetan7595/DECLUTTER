@@ -8,6 +8,7 @@ on:
     branches: [main]
     paths: ["android/**", ".github/workflows/dependency-graph.yml"]
   workflow_dispatch:
+  pull_request: # TEMP: test run on the PR, removed before merge
 
 permissions:
   contents: read
