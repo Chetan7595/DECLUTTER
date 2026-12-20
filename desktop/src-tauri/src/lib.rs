@@ -122,14 +122,25 @@ struct RecycleBinInfo {
 
 // ---------- drives & scanning ----------
 
+/// Windows shows the volume label. On Linux the device name (`/dev/sda1`)
+/// means little, so a drive is named after where it's mounted.
+fn drive_label(name: &str, mount: &str) -> String {
+    if cfg!(windows) {
+        return name.to_string();
+    }
+    match mount.trim_end_matches('/').rsplit('/').next() {
+        Some("") | None => "System".into(),
+        Some(last) => last.to_string(),
+    }
+}
+
 #[tauri::command]
 fn get_drives() -> Vec<Drive> {
     let disks = sysinfo::Disks::new_with_refreshed_list();
-    let drives: Vec<Drive> = disks
-        .list()
-        .iter()
+    let drives: Vec<Drive> = alerts::user_disks(&disks)
+        .into_iter()
         .map(|d| Drive {
-            name: d.name().to_string_lossy().to_string(),
+            name: drive_label(&d.name().to_string_lossy(), &d.mount_point().to_string_lossy()),
             mount: d.mount_point().to_string_lossy().to_string(),
             total: d.total_space(),
             free: d.available_space(),
@@ -667,6 +678,12 @@ fn recycle_bin_info() -> RecycleBinInfo {
             return RecycleBinInfo { size: info.i64Size as u64, items: info.i64NumItems as u64 };
         }
     }
+    #[cfg(not(windows))]
+    if let Some(trash) = dirs::data_dir().map(|d| d.join("Trash").join("files")) {
+        // The Trash in the home folder; each top-level entry is one item.
+        let items = std::fs::read_dir(&trash).map_or(0, |rd| rd.count() as u64);
+        return RecycleBinInfo { size: devjunk::tree_size(&trash).0, items };
+    }
     RecycleBinInfo { size: 0, items: 0 }
 }
 
@@ -682,32 +699,83 @@ fn empty_recycle_bin(app: AppHandle) -> Result<(), String> {
             return Err(format!("Windows could not empty the Recycle Bin (code {hr:#x})."));
         }
     }
+    #[cfg(not(windows))]
+    {
+        let items = trash::os_limited::list().map_err(|e| e.to_string())?;
+        trash::os_limited::purge_all(items).map_err(|e| format!("Couldn't empty the Trash: {e}"))?;
+    }
     let r = CleanResult { removed: before.items, failed: 0, freed: before.size, removed_paths: vec![] };
-    log_history(&app, "Emptied the Recycle Bin", &r, false);
+    log_history(&app, if cfg!(windows) { "Emptied the Recycle Bin" } else { "Emptied the Trash" }, &r, false);
     Ok(())
 }
 
 // ---------- explorer helpers ----------
 
+/// Opens a folder, file or web page with the system's default app.
+fn open_with_system(target: &str) -> Result<(), String> {
+    let program = if cfg!(windows) { "explorer" } else { "xdg-open" };
+    std::process::Command::new(program).arg(target).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
+/// `file://` URL for a path, as file managers expect it.
+fn file_url(path: &str) -> String {
+    let mut url = String::from("file://");
+    for b in path.bytes() {
+        if b.is_ascii_alphanumeric() || b"/-._~".contains(&b) {
+            url.push(b as char);
+        } else {
+            url.push_str(&format!("%{b:02X}"));
+        }
+    }
+    url
+}
+
 #[tauri::command]
 fn show_in_explorer(path: String) -> Result<(), String> {
     let p = PathBuf::from(&path);
-    let mut cmd = std::process::Command::new("explorer");
-    if p.is_file() {
-        cmd.arg(format!("/select,{}", path));
-    } else {
-        cmd.arg(&path);
+    if cfg!(windows) {
+        let mut cmd = std::process::Command::new("explorer");
+        if p.is_file() {
+            cmd.arg(format!("/select,{}", path));
+        } else {
+            cmd.arg(&path);
+        }
+        return cmd.spawn().map(|_| ()).map_err(|e| e.to_string());
     }
-    cmd.spawn().map(|_| ()).map_err(|e| e.to_string())
+    if p.is_file() {
+        // Most Linux file managers can open the folder with the file selected.
+        let shown = std::process::Command::new("dbus-send")
+            .args([
+                "--session",
+                "--print-reply",
+                "--dest=org.freedesktop.FileManager1",
+                "--type=method_call",
+                "/org/freedesktop/FileManager1",
+                "org.freedesktop.FileManager1.ShowItems",
+                &format!("array:string:{}", file_url(&path)),
+                "string:",
+            ])
+            .output()
+            .is_ok_and(|o| o.status.success());
+        if shown {
+            return Ok(());
+        }
+        return open_with_system(&p.parent().unwrap_or(&p).to_string_lossy());
+    }
+    open_with_system(&path)
 }
 
 #[tauri::command]
 fn open_recycle_bin() -> Result<(), String> {
-    std::process::Command::new("explorer")
-        .arg("shell:RecycleBinFolder")
-        .spawn()
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+    if cfg!(windows) {
+        return open_with_system("shell:RecycleBinFolder");
+    }
+    let opened = std::process::Command::new("xdg-open").arg("trash:///").status().is_ok_and(|s| s.success());
+    if opened {
+        return Ok(());
+    }
+    let files = dirs::data_dir().ok_or("No Trash folder")?.join("Trash").join("files");
+    open_with_system(&files.to_string_lossy())
 }
 
 /// Where Declutter is published; the update check only ever opens pages here.
@@ -727,7 +795,7 @@ fn open_release_page(url: String) -> Result<(), String> {
     if !is_release_page(&url) {
         return Err("Not a Declutter release page.".into());
     }
-    std::process::Command::new("explorer").arg(&url).spawn().map(|_| ()).map_err(|e| e.to_string())
+    open_with_system(&url)
 }
 
 // ---------- history ----------
@@ -880,7 +948,7 @@ mod live_tests {
             let again = duplicates::find_cached(&data.files, &mut cache, &cancel, |_, _| {});
             println!("run {run}: duplicates with a warm hash cache {} ms - {} groups", t.elapsed().as_millis(), again.len());
         }
-        for d in junk::DEFS.iter() {
+        for d in junk::defs() {
             let t = std::time::Instant::now();
             let n = junk::collect(d).len();
             println!("  junk {}: {} ms, {} files", d.id, t.elapsed().as_millis(), n);
@@ -960,7 +1028,24 @@ mod live_tests {
 
 #[cfg(test)]
 mod release_page_tests {
-    use super::is_release_page;
+    use super::{drive_label, file_url, is_release_page};
+
+    #[test]
+    fn linux_drives_are_named_by_mount() {
+        if cfg!(windows) {
+            assert_eq!(drive_label("Data", "D:\\"), "Data");
+        } else {
+            assert_eq!(drive_label("/dev/nvme0n1p2", "/"), "System");
+            assert_eq!(drive_label("/dev/sdb1", "/media/me/USB STICK"), "USB STICK");
+            assert_eq!(drive_label("/dev/sda1", "/mnt/data/"), "data");
+        }
+    }
+
+    #[test]
+    fn file_urls_escape_what_they_must() {
+        assert_eq!(file_url("/home/me/My Videos/a#1,b.mp4"), "file:///home/me/My%20Videos/a%231%2Cb.mp4");
+        assert_eq!(file_url("/home/me/caf\u{e9}.jpg"), "file:///home/me/caf%C3%A9.jpg");
+    }
 
     #[test]
     fn only_this_repositorys_release_pages_are_opened() {

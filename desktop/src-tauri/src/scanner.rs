@@ -121,8 +121,22 @@ pub struct ScanProgress {
     pub current: String,
 }
 
+/// How paths are compared: Windows ignores case, Linux doesn't.
 pub fn key(path: &str) -> String {
-    path.to_lowercase()
+    if cfg!(windows) { path.to_lowercase() } else { path.to_string() }
+}
+
+/// The filesystem a folder is on. A scan stays on the one it started on, as
+/// `du -x` does, so it never walks into `/proc`, `/sys` or other drives.
+#[cfg(unix)]
+fn device_of(meta: &std::fs::Metadata) -> u64 {
+    use std::os::unix::fs::MetadataExt;
+    meta.dev()
+}
+
+#[cfg(not(unix))]
+fn device_of(_meta: &std::fs::Metadata) -> u64 {
+    0
 }
 
 /// One folder for a worker thread to list.
@@ -131,6 +145,8 @@ struct Job {
     path: PathBuf,
     /// Inside a protected folder: everything counts as system files.
     protected: bool,
+    /// The scanned filesystem (see [`device_of`]).
+    device: u64,
 }
 
 /// What a worker found in one folder, already added up so the main thread
@@ -162,6 +178,9 @@ fn list_dir(job: Job) -> Listing {
         }
         let path = entry.path();
         if ft.is_dir() {
+            if cfg!(unix) && entry.metadata().map_or(true, |m| device_of(&m) != job.device) {
+                continue; // another filesystem mounted here
+            }
             let protected = job.protected || safety::is_protected(&path);
             l.subdirs.push((path, protected));
             continue;
@@ -241,7 +260,8 @@ pub fn scan(root: &Path, cancel: &AtomicBool, mut progress: impl FnMut(ScanProgr
         }
         drop(out_tx);
 
-        let _ = job_tx.send(Job { di: 0, path: root.to_path_buf(), protected: false });
+        let device = std::fs::metadata(root).map_or(0, |m| device_of(&m));
+        let _ = job_tx.send(Job { di: 0, path: root.to_path_buf(), protected: false, device });
         let mut pending = 1usize;
         while pending > 0 {
             let Ok(l) = out_rx.recv() else { break };
@@ -267,7 +287,7 @@ pub fn scan(root: &Path, cancel: &AtomicBool, mut progress: impl FnMut(ScanProgr
                     total_files: 0,
                 });
                 dirs[di].children.push(idx);
-                if job_tx.send(Job { di: idx, path, protected }).is_ok() {
+                if job_tx.send(Job { di: idx, path, protected, device }).is_ok() {
                     pending += 1;
                 }
             }
@@ -357,7 +377,7 @@ impl ScanData {
             self.dir_index.remove(&key(path));
 
             // Big files are tracked one by one; the rest were build output.
-            let prefix = key(path) + "\\";
+            let prefix = key(path) + std::path::MAIN_SEPARATOR_STR;
             let mut known = 0u64;
             let cats = &mut self.summary.categories;
             self.files.retain(|f| {

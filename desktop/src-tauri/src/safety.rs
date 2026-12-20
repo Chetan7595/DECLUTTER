@@ -41,6 +41,50 @@ const PROTECTED_ROOT_FILES: &[&str] = &[
 /// Path segments that mark program data anywhere on disk.
 const PROTECTED_SEGMENTS: &[&str] = &["appdata", "windowsapps"];
 
+/// Top-level folders on Linux that belong to the system or installed software.
+const UNIX_SYSTEM_DIRS: &[&str] = &[
+    "bin", "boot", "dev", "etc", "lib", "lib32", "lib64", "libx32", "lost+found", "opt", "proc", "root", "run", "sbin",
+    "snap", "srv", "sys", "tmp", "usr", "var",
+];
+
+/// Files directly under `/` that Linux needs.
+const UNIX_ROOT_FILES: &[&str] = &["swapfile", "swap.img"];
+
+/// A Windows path (`C:\...`, `c:/...`, `\\?\C:\...` or a network share), as
+/// opposed to a Unix one. Decided from the text so the rules for both can be
+/// tested anywhere.
+fn is_windows_path(path: &Path) -> bool {
+    let s = path.to_string_lossy();
+    let s = s.trim_start_matches("\\\\?\\");
+    let b = s.as_bytes();
+    s.starts_with("\\\\") || (b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':')
+}
+
+/// Linux: the system, installed software, and hidden files and folders
+/// (`~/.config`, `~/.local`, `~/.cache`...), which hold apps' own data.
+fn is_protected_unix(path: &Path) -> bool {
+    let segs: Vec<String> = path
+        .to_string_lossy()
+        .split('/')
+        .filter(|p| !p.is_empty() && *p != ".")
+        .map(|p| p.to_lowercase())
+        .collect();
+    if segs.is_empty() || segs.iter().any(|s| s == "..") {
+        return true; // `/` itself, or a path that could point anywhere
+    }
+    if UNIX_SYSTEM_DIRS.contains(&segs[0].as_str()) {
+        return true;
+    }
+    if segs.len() == 1 && UNIX_ROOT_FILES.contains(&segs[0].as_str()) {
+        return true;
+    }
+    // ~/snap holds the data of snap apps.
+    if segs.len() >= 3 && segs[0] == "home" && segs[2] == "snap" {
+        return true;
+    }
+    segs.iter().any(|s| s.starts_with('.'))
+}
+
 /// Everything after the drive letter, lower-cased, split into segments.
 fn segments(path: &Path) -> Vec<String> {
     let s = path.to_string_lossy().to_lowercase().replace('/', "\\");
@@ -52,8 +96,12 @@ fn segments(path: &Path) -> Vec<String> {
     rest.split('\\').filter(|p| !p.is_empty()).map(|p| p.to_string()).collect()
 }
 
-/// True when the path is inside Windows, program folders, or app data.
+/// True when the path is inside the operating system, program folders, or
+/// app data (on Linux also any hidden file or folder).
 pub fn is_protected(path: &Path) -> bool {
+    if !is_windows_path(path) {
+        return is_protected_unix(path);
+    }
     let segs = segments(path);
     if segs.is_empty() {
         return true; // a drive root itself
@@ -130,5 +178,49 @@ mod tests {
         assert!(!is_protected(Path::new("C:\\Users\\me\\Downloads\\movie.mp4")));
         assert!(!is_protected(Path::new("D:\\Backups\\old.zip")));
         assert!(!is_protected(Path::new("C:\\Users\\me\\Documents\\windows notes.txt")));
+    }
+
+    #[test]
+    fn protects_linux_system_and_hidden_locations() {
+        for p in [
+            "/",
+            "/usr/lib/libc.so.6",
+            "/etc/fstab",
+            "/var/lib/docker/overlay2/x",
+            "/opt/google/chrome/chrome",
+            "/proc/kcore",
+            "/swapfile",
+            "/home/me/.config/app/settings.json",
+            "/home/me/.local/share/Steam/game.pak",
+            "/home/me/.cache/x",
+            "/home/me/Projects/app/.git/objects/pack/a.pack",
+            "/home/me/snap/firefox/common/x",
+            "/home/me/Videos/../../../etc/passwd",
+        ] {
+            assert!(is_protected(Path::new(p)), "{p} should be protected");
+        }
+    }
+
+    #[test]
+    fn allows_linux_user_files() {
+        for p in [
+            "/home/me/Videos/movie.mp4",
+            "/home/me/Downloads/ubuntu.iso",
+            "/home/me/Documents/usr notes.txt",
+            "/media/me/USB/backup.zip",
+            "/mnt/data/old.tar",
+        ] {
+            assert!(!is_protected(Path::new(p)), "{p} should be allowed");
+        }
+    }
+
+    #[test]
+    fn tells_windows_and_linux_paths_apart() {
+        assert!(is_windows_path(Path::new("C:\\x")));
+        assert!(is_windows_path(Path::new("c:/x")));
+        assert!(is_windows_path(Path::new("\\\\?\\D:\\x")));
+        assert!(is_windows_path(Path::new("\\\\server\\share\\x")));
+        assert!(!is_windows_path(Path::new("/home/me/x")));
+        assert!(!is_windows_path(Path::new("/c:/x")));
     }
 }

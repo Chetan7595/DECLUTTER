@@ -10,6 +10,7 @@ import { ago, bytes, CATEGORY_COLORS, CATEGORY_SHORT, num } from "../format";
 import type { Page } from "../App";
 import BeforeAfter from "../components/BeforeAfter";
 import { PreviewButton, PreviewModal, PreviewTarget } from "../components/Preview";
+import { SHOW_IN, isLinux } from "../platform";
 
 const MB = 1024 * 1024;
 const AGES = [
@@ -66,7 +67,11 @@ export default function Files({ go }: { go: (p: Page) => void }) {
     <div className="animate-rise pb-24">
       <PageHeader
         title="Large & unused files"
-        subtitle="Your own files only. Windows, program folders and app data are never listed."
+        subtitle={
+          isLinux
+            ? "Your own files only. The system, installed software, app data and hidden files are never listed."
+            : "Your own files only. Windows, program folders and app data are never listed."
+        }
       />
 
       <BeforeAfter recycleNote />
@@ -154,7 +159,7 @@ export default function Files({ go }: { go: (p: Page) => void }) {
                 <span className="flex">
                   <PreviewButton onClick={() => setPreview({ path: r.path, name: r.name, size: r.size })} />
                   <button
-                    title="Show in File Explorer"
+                    title={SHOW_IN}
                     className="w-8 h-8 rounded-md grid place-items-center text-muted hover:text-accent hover:bg-card"
                     onClick={(e) => {
                       e.stopPropagation();

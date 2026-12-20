@@ -2,6 +2,7 @@ import { useState } from "react";
 import { X } from "lucide-react";
 import { useStore } from "../store";
 import { bytes } from "../format";
+import { BIN } from "../platform";
 
 /**
  * Free space before and after the last removal made on this page. Shows only
@@ -25,7 +26,7 @@ export default function BeforeAfter({ recycleNote = false }: { recycleNote?: boo
           <div className="font-semibold">Free space</div>
           <div className={`text-sm ${gained > 0 ? "text-good" : "text-muted"}`}>
             {gained > 0 ? `${bytes(gained)} more free than before` : "Free space didn't change."}
-            {recycleNote && " Files in the Recycle Bin still use space until you empty it."}
+            {recycleNote && ` Files in the ${BIN} still use space until you empty it.`}
           </div>
         </div>
         <button className="w-8 h-8 rounded-md grid place-items-center text-muted hover:bg-panel" title="Close" onClick={() => setClosedAt(Date.now())}>

@@ -3,6 +3,7 @@ import { Check, FolderOpen, Image as ImageIcon, Loader2, RefreshCw, ShieldCheck,
 import { api, FoundPhone, KnownPhone, on, PhoneInfo, PhoneMedia, PhoneProgress } from "../api";
 import { Bar, Checkbox, Empty, PageHeader, useUI } from "../components/ui";
 import { ago, bytes, num } from "../format";
+import { isLinux } from "../platform";
 
 type Kind = "video" | "photo";
 
@@ -186,7 +187,7 @@ function Connected({ phone, setPhone }: { phone: PhoneInfo; setPhone: (p: PhoneI
         title: `Move ${num(selected.length)} file${selected.length === 1 ? "" : "s"} (${bytes(selectedSize)}) to this PC?`,
         body: (
           <>
-            Each file is copied to <b className="text-ink">Pictures\From phone</b> and checked. Only a file whose copy matches exactly is then moved to
+            Each file is copied to <b className="text-ink">{isLinux ? "Pictures/From phone" : "Pictures\\From phone"}</b> and checked. Only a file whose copy matches exactly is then moved to
             Declutter's trash on the phone, where you can restore it for 30 days. Empty that trash on the phone to free the space.
           </>
         ),

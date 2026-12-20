@@ -262,7 +262,9 @@ mod tests {
     fn knows_which_paths_are_inside() {
         let roots = vec![CloudRoot { name: "OneDrive".into(), path: "C:\\Users\\a\\OneDrive".into() }];
         assert!(root_of(&roots, "C:\\Users\\a\\OneDrive\\Pictures\\x.jpg").is_some());
-        assert!(root_of(&roots, "c:\\users\\A\\onedrive\\x.jpg").is_some());
+        if cfg!(windows) {
+            assert!(root_of(&roots, "c:\\users\\A\\onedrive\\x.jpg").is_some(), "Windows paths ignore case");
+        }
         assert!(root_of(&roots, "C:\\Users\\a\\OneDrive").is_none(), "the folder itself is not a file in it");
         assert!(root_of(&roots, "C:\\Users\\a\\OneDrive - Work\\x.jpg").is_none());
         assert!(root_of(&roots, "C:\\Users\\a\\Documents\\x.jpg").is_none());

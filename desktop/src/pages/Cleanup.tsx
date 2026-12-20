@@ -5,6 +5,7 @@ import { useStore } from "../store";
 import { Checkbox, PageHeader, useUI } from "../components/ui";
 import { bytes, num } from "../format";
 import BeforeAfter from "../components/BeforeAfter";
+import { BIN, SYSTEM } from "../platform";
 
 export default function Cleanup() {
   const { changed, version } = useStore();
@@ -35,7 +36,7 @@ export default function Cleanup() {
         <>
           {num(chosen.reduce((a, c) => a + c.files, 0))} files in: {chosen.map((c) => c.name).join(", ")}.
           {direct.length > 0 && <p className="mt-2">Temporary files and caches are removed directly. Apps rebuild them when needed.</p>}
-          {chosen.some((c) => c.recycle) && <p className="mt-2">Old installers go to the Recycle Bin.</p>}
+          {chosen.some((c) => c.recycle) && <p className="mt-2">Old installers go to the {BIN}.</p>}
         </>
       ),
       confirm: "Clean now",
@@ -56,7 +57,7 @@ export default function Cleanup() {
   const emptyBin = async () => {
     if (!bin) return;
     const ok = await confirm({
-      title: "Empty the Recycle Bin?",
+      title: `Empty the ${BIN}?`,
       body: `${num(bin.items)} items (${bytes(bin.size)}) will be deleted permanently. This can't be undone.`,
       confirm: "Empty permanently",
       danger: true,
@@ -64,7 +65,7 @@ export default function Cleanup() {
     if (!ok) return;
     try {
       await api.emptyRecycleBin();
-      toast("ok", `Recycle Bin emptied: ${bytes(bin.size)} freed.`);
+      toast("ok", `${BIN} emptied: ${bytes(bin.size)} freed.`);
       changed();
     } catch (e) {
       toast("error", String(e));
@@ -75,7 +76,7 @@ export default function Cleanup() {
     <div className="animate-rise pb-24">
       <PageHeader
         title="Junk cleanup"
-        subtitle="Files Windows and your apps leave behind. Safe to remove."
+        subtitle={`Files ${SYSTEM} and your apps leave behind. Safe to remove.`}
         actions={
           <button className="btn-ghost" onClick={load} disabled={!cats}>
             <RefreshCw size={15} /> Check again
@@ -109,7 +110,7 @@ export default function Cleanup() {
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="font-medium">{c.name}</span>
                   {c.recycle ? (
-                    <span className="chip bg-good/10 text-good"><Undo2 size={11} /> Recycle Bin</span>
+                    <span className="chip bg-good/10 text-good"><Undo2 size={11} /> {BIN}</span>
                   ) : (
                     <span className="chip bg-panel text-muted border border-line">Removed directly</span>
                   )}
@@ -132,7 +133,7 @@ export default function Cleanup() {
             <Trash2 size={20} className="text-muted" />
           </div>
           <div className="flex-1">
-            <div className="font-medium">Recycle Bin</div>
+            <div className="font-medium">{BIN}</div>
             <div className="text-sm text-muted">
               {bin.items ? `${num(bin.items)} items · ${bytes(bin.size)}. Files you delete here stay until you empty it.` : "Empty"}
             </div>

@@ -26,6 +26,7 @@
     "active": true,
     "targets": ["nsis"],
     "shortDescription": "See what fills your disk and safely clean it up",
+    "category": "Utility",
     "windows": {
       "nsis": { "installMode": "currentUser", "installerHooks": "./windows/hooks.nsh" }
     },

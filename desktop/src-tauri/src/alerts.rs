@@ -1,6 +1,7 @@
-//! Low-storage alerts. Windows Task Scheduler runs `declutter.exe --check-storage`
-//! once a day (and soon after the PC wakes if it was off at that time). The check
-//! shows a Windows notification when a fixed drive is almost full, then exits.
+//! Low-storage alerts. Once a day (and soon after the PC wakes if it was off at
+//! that time) the system runs `declutter --check-storage`: Task Scheduler on
+//! Windows, a systemd user timer on Linux. The check shows a notification when
+//! a fixed drive is almost full, then exits.
 
 use crate::scanner::now_secs;
 use serde::{Deserialize, Serialize};
@@ -9,6 +10,7 @@ use std::path::{Path, PathBuf};
 /// The Start menu shortcut made by the installer carries this ID; notifications
 /// sent with it show Declutter's name and icon, and clicking one opens the app.
 pub const APP_ID: &str = "app.declutter.desktop";
+#[cfg(windows)]
 const TASK_NAME: &str = "Declutter storage check";
 const REPEAT_SECS: i64 = 3 * 86_400;
 
@@ -61,10 +63,50 @@ impl DriveSpace {
     }
 }
 
-pub fn drives() -> Vec<DriveSpace> {
-    sysinfo::Disks::new_with_refreshed_list()
+/// Filesystems that hold no user files: system images, memory, containers.
+const SKIP_FS: &[&str] = &[
+    "squashfs", "tmpfs", "devtmpfs", "ramfs", "overlay", "efivarfs", "proc", "sysfs", "autofs", "nsfs", "fuse.snapfuse",
+    "fuse.portal", "fuse.gvfsd-fuse",
+];
+
+/// Linux mounts a person thinks of as a drive: `/`, `/home`, `/mnt/...`,
+/// USB drives under `/media` and so on, but not `/boot`, snaps or `/run`.
+/// Every Windows drive counts.
+pub fn is_user_mount(mount: &str, fs: &str, total: u64) -> bool {
+    if cfg!(windows) {
+        return true;
+    }
+    if total == 0 || SKIP_FS.contains(&fs) {
+        return false;
+    }
+    if mount == "/" || mount.starts_with("/run/media/") {
+        return true;
+    }
+    let system = ["/boot", "/efi", "/snap", "/var/snap", "/var/lib", "/run", "/dev", "/proc", "/sys", "/tmp", "/usr", "/opt"];
+    !system.iter().any(|s| mount == *s || mount.starts_with(&format!("{s}/")))
+}
+
+/// The disks worth showing. On Linux one partition can be mounted more than
+/// once (btrfs `/` and `/home`); it's listed once, at its shortest mount.
+pub fn user_disks(disks: &sysinfo::Disks) -> Vec<&sysinfo::Disk> {
+    let mut list: Vec<&sysinfo::Disk> = disks
         .list()
         .iter()
+        .filter(|d| is_user_mount(&d.mount_point().to_string_lossy(), &d.file_system().to_string_lossy(), d.total_space()))
+        .collect();
+    if !cfg!(windows) {
+        list.sort_by_key(|d| d.mount_point().as_os_str().len());
+        let mut seen = std::collections::HashSet::new();
+        list.retain(|d| seen.insert((d.name().to_os_string(), d.total_space())));
+        list.sort_by(|a, b| a.mount_point().cmp(b.mount_point()));
+    }
+    list
+}
+
+pub fn drives() -> Vec<DriveSpace> {
+    let disks = sysinfo::Disks::new_with_refreshed_list();
+    user_disks(&disks)
+        .into_iter()
         .map(|d| DriveSpace {
             mount: d.mount_point().to_string_lossy().to_string(),
             total: d.total_space(),
@@ -132,9 +174,21 @@ pub fn notify(title: &str, text: &str) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+/// Linux: `notify-send` (libnotify), or GLib's `gdbus` where that's missing.
 #[cfg(not(windows))]
-pub fn notify(_title: &str, _text: &str) -> Result<(), String> {
-    Err("notifications are only available on Windows".into())
+pub fn notify(title: &str, text: &str) -> Result<(), String> {
+    let ran = |cmd: &str, args: &[&str]| std::process::Command::new(cmd).args(args).output().is_ok_and(|o| o.status.success());
+    if ran("notify-send", &["--app-name=Declutter", "--icon=drive-harddisk", title, text]) {
+        return Ok(());
+    }
+    let call = [
+        "call", "--session", "--dest", "org.freedesktop.Notifications", "--object-path", "/org/freedesktop/Notifications",
+        "--method", "org.freedesktop.Notifications.Notify", "Declutter", "0", "drive-harddisk", title, text, "[]", "{}", "-1",
+    ];
+    if ran("gdbus", &call) {
+        return Ok(());
+    }
+    Err("Couldn't show a notification. Install notify-send (the libnotify-bin or libnotify package).".into())
 }
 
 /// Entry point of `declutter.exe --check-storage`. Returns the process exit code.
@@ -220,12 +274,77 @@ fn schtasks(args: &[&str]) -> Result<String, String> {
     }
 }
 
+// ---------- systemd (Linux) ----------
+
 #[cfg(not(windows))]
-fn schtasks(_args: &[&str]) -> Result<String, String> {
-    Err("Task Scheduler is only available on Windows".into())
+const UNIT: &str = "declutter-storage-check";
+
+/// Quotes a path for a systemd `ExecStart=` line.
+pub fn systemd_quote(s: &str) -> String {
+    let escaped = s.replace('\\', "\\\\").replace('"', "\\\"").replace('%', "%%").replace('$', "$$");
+    format!("\"{escaped}\"")
+}
+
+/// The service and the timer that runs it daily at noon, or soon after the
+/// computer starts if it was off then (`Persistent=true`).
+pub fn systemd_units(exe: &Path) -> (String, String) {
+    let service = format!(
+        "[Unit]\nDescription=Declutter: shows a notification when a drive is almost full\n\n[Service]\nType=oneshot\nExecStart={} --check-storage\nTimeoutStartSec=5min\n",
+        systemd_quote(&exe.to_string_lossy())
+    );
+    let timer = "[Unit]\nDescription=Daily Declutter storage check\n\n[Timer]\nOnCalendar=*-*-* 12:00:00\nPersistent=true\n\n[Install]\nWantedBy=timers.target\n".to_string();
+    (service, timer)
+}
+
+#[cfg(not(windows))]
+fn unit_dir() -> Result<PathBuf, String> {
+    dirs::config_dir().map(|d| d.join("systemd").join("user")).ok_or_else(|| "No config folder".into())
+}
+
+#[cfg(not(windows))]
+fn systemctl(args: &[&str]) -> Result<(), String> {
+    let out = std::process::Command::new("systemctl")
+        .arg("--user")
+        .args(args)
+        .output()
+        .map_err(|_| "Alerts need systemd, which this system doesn't seem to use.".to_string())?;
+    if out.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&out.stderr).trim().to_string()) }
 }
 
 /// Creates or replaces the daily task for this copy of Declutter.
+#[cfg(not(windows))]
+pub fn register_task() -> Result<(), String> {
+    // An AppImage runs from a temporary mount; $APPIMAGE is the file itself.
+    let exe = std::env::var_os("APPIMAGE").map(PathBuf::from).map_or_else(std::env::current_exe, Ok).map_err(|e| e.to_string())?;
+    let dir = unit_dir()?;
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let (service, timer) = systemd_units(&exe);
+    std::fs::write(dir.join(format!("{UNIT}.service")), service).map_err(|e| e.to_string())?;
+    std::fs::write(dir.join(format!("{UNIT}.timer")), timer).map_err(|e| e.to_string())?;
+    systemctl(&["daemon-reload"])?;
+    systemctl(&["enable", "--now", &format!("{UNIT}.timer")])
+}
+
+#[cfg(not(windows))]
+pub fn unregister_task() -> Result<(), String> {
+    if !task_exists() {
+        return Ok(());
+    }
+    let _ = systemctl(&["disable", "--now", &format!("{UNIT}.timer")]);
+    let dir = unit_dir()?;
+    for ext in ["timer", "service"] {
+        let _ = std::fs::remove_file(dir.join(format!("{UNIT}.{ext}")));
+    }
+    systemctl(&["daemon-reload"])
+}
+
+#[cfg(not(windows))]
+pub fn task_exists() -> bool {
+    unit_dir().is_ok_and(|d| d.join(format!("{UNIT}.timer")).exists()) && systemctl(&["is-enabled", "--quiet", &format!("{UNIT}.timer")]).is_ok()
+}
+
+/// Creates or replaces the daily task for this copy of Declutter.
+#[cfg(windows)]
 pub fn register_task() -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let xml_path = std::env::temp_dir().join("declutter-task.xml");
@@ -241,6 +360,7 @@ pub fn register_task() -> Result<(), String> {
     result.map(|_| ())
 }
 
+#[cfg(windows)]
 pub fn unregister_task() -> Result<(), String> {
     if !task_exists() {
         return Ok(());
@@ -248,6 +368,7 @@ pub fn unregister_task() -> Result<(), String> {
     schtasks(&["/Delete", "/TN", TASK_NAME, "/F"]).map(|_| ())
 }
 
+#[cfg(windows)]
 pub fn task_exists() -> bool {
     schtasks(&["/Query", "/TN", TASK_NAME]).is_ok()
 }
@@ -304,7 +425,7 @@ mod tests {
 
     #[test]
     fn settings_round_trip_and_tolerate_missing_fields() {
-        let dir = std::path::absolute(Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("test-tmp").join("alerts")).unwrap();
+        let dir = std::path::absolute(Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().join("test-tmp").join("alerts")).unwrap();
         let s = AlertSettings { low_storage: true, threshold_percent: 15, last_alert_at: 42 };
         save(&dir, &s).unwrap();
         assert_eq!(load(&dir), s);
@@ -313,4 +434,37 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::remove_dir(dir.parent().unwrap());
     }
+
+    #[test]
+    fn linux_drives_are_the_ones_people_use() {
+        if cfg!(windows) {
+            return; // every Windows drive counts
+        }
+        for (mount, fs) in [("/", "ext4"), ("/home", "btrfs"), ("/mnt/data", "ntfs3"), ("/media/me/USB", "vfat"), ("/run/media/me/USB", "exfat")] {
+            assert!(is_user_mount(mount, fs, 100), "{mount} should show");
+        }
+        for (mount, fs) in [
+            ("/boot/efi", "vfat"),
+            ("/snap/core/1", "squashfs"),
+            ("/run/user/1000", "tmpfs"),
+            ("/var/lib/docker/overlay2/x/merged", "overlay"),
+            ("/dev/shm", "tmpfs"),
+            ("/boot", "ext4"),
+            ("/runner", "ext4x"),
+        ] {
+            let expect = mount == "/runner";
+            assert_eq!(is_user_mount(mount, fs, 100), expect, "{mount}");
+        }
+        assert!(!is_user_mount("/", "ext4", 0), "no size, no drive");
+    }
+
+    #[test]
+    fn systemd_units_run_this_copy_daily() {
+        let (service, timer) = systemd_units(Path::new("/home/me/Apps/Declutter 100%.AppImage"));
+        assert!(service.contains("ExecStart=\"/home/me/Apps/Declutter 100%%.AppImage\" --check-storage"), "{service}");
+        assert!(service.contains("Type=oneshot"));
+        assert!(timer.contains("OnCalendar=*-*-* 12:00:00") && timer.contains("Persistent=true") && timer.contains("WantedBy=timers.target"));
+        assert_eq!(systemd_quote("a\"b$c\\d"), "\"a\\\"b$$c\\\\d\"");
+    }
 }
+

@@ -15,6 +15,7 @@ const Phone = lazy(() => import("./pages/Phone"));
 import { useStore } from "./store";
 import { api, isDesktop } from "./api";
 import { useUpdateCheck } from "./update";
+import { isLinux } from "./platform";
 
 export type Page = "home" | "map" | "cleanup" | "files" | "dupes" | "projects" | "cloud" | "phone" | "history" | "settings";
 
@@ -25,7 +26,8 @@ const NAV: { id: Page; label: string; icon: typeof Map }[] = [
   { id: "files", label: "Large & unused files", icon: FileClock },
   { id: "dupes", label: "Duplicates", icon: Copy },
   { id: "projects", label: "Projects & folders", icon: Braces },
-  { id: "cloud", label: "OneDrive", icon: CloudIcon },
+  // OneDrive's "online-only" files exist only on Windows.
+  ...(isLinux ? [] : [{ id: "cloud" as const, label: "OneDrive", icon: CloudIcon }]),
   { id: "phone", label: "Phone", icon: Smartphone },
   { id: "history", label: "History", icon: HistoryIcon },
   { id: "settings", label: "Settings", icon: SettingsIcon },

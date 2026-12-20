@@ -1,6 +1,6 @@
-# Declutter for Windows
+# Declutter for Windows and Linux
 
-A Windows desktop app that shows what is filling your disk and helps you clean it up safely.
+A desktop app for Windows and Linux that shows what is filling your disk and helps you clean it up safely.
 Built with Tauri 2 (Rust backend) and React + TypeScript + Tailwind (interface).
 
 ## Features
@@ -14,13 +14,25 @@ Built with Tauri 2 (Rust backend) and React + TypeScript + Tailwind (interface).
 - **OneDrive**: how much of your OneDrive is stored on this PC and how much is online-only, plus the biggest downloaded files. Pick files to **keep in OneDrive only**: they stay in OneDrive and on your other devices and download again when opened, but stop using space here. This is what Explorer's "Free up space" does. Files marked "Always keep on this device" aren't picked unless you choose them. Elsewhere, files in OneDrive are tagged, deleting them shows a warning that this also removes them from OneDrive, and Duplicates keeps the OneDrive copy. Online-only files are never read, so nothing gets downloaded.
 - **Phone**: with Declutter for Android on the same Wi-Fi (its *Connect to PC* screen open), see the phone's free space and its biggest videos and photos, with previews. **Move to this PC** copies them to `Pictures\From phone`, checks each copy's SHA-256 against the phone's file, and only then moves the original to Declutter's trash on the phone (restorable for 30 days); **Copy only** leaves the phone alone. The phone is found automatically or by address. The first time, its pairing code proves it's your phone, and the connection is encrypted (TLS pinned to the phone's key). You also tap Allow on the phone after checking that both screens show the same number. Nothing goes through the internet.
 - **History**: every cleanup and how much space it freed.
-- **Settings**: a low-storage alert. Windows Task Scheduler runs a quick check once a day (no scan, no window) and shows a notification when a fixed drive drops below 5–20% free. Turning it off, or uninstalling, removes the task. Also an update check: once a day Declutter asks GitHub whether a newer release is out and shows a link in the sidebar. Nothing about your PC or files is sent, nothing is installed automatically, and it can be turned off.
+- **Settings**: a low-storage alert. Windows Task Scheduler (a systemd user timer on Linux) runs a quick check once a day (no scan, no window) and shows a notification when a fixed drive drops below 5–20% free. Turning it off, or uninstalling, removes the task. Also an update check: once a day Declutter asks GitHub whether a newer release is out and shows a link in the sidebar. Nothing about your PC or files is sent, nothing is installed automatically, and it can be turned off.
+
+## On Linux
+
+The same app, packaged as a `.deb` (Debian, Ubuntu, Mint…) and an AppImage (any distribution). The differences:
+
+- Files go to the **Trash** instead of the Recycle Bin, and "Show in file manager" opens your file manager with the file selected.
+- Drives are the ones you'd expect (`/`, `/home`, `/mnt/...`, USB drives). Snaps, `/boot` and memory filesystems are left out, and a scan never leaves the drive it started on, so `/proc`, `/sys` and other mounts are never read.
+- Junk cleanup looks in `~/.cache` (Chrome, Chromium, Edge, Brave and Firefox caches, thumbnails), `/tmp`, `/var/crash`, developer caches, and old `.deb`, `.rpm` and AppImage files in Downloads. In shared folders such as `/tmp` only your own files are touched. Nothing needs root.
+- Alerts use your desktop's notifications (`notify-send`) and a systemd user timer, `declutter-storage-check.timer`.
+- The OneDrive page is Windows-only.
+
+Install the `.deb` with `sudo apt install ./Declutter_<version>_amd64.deb`, or make the AppImage executable (`chmod +x`) and run it.
 
 ## Safety
 
 - Your own files always go to the **Recycle Bin**, never straight to permanent deletion.
 - Temporary files and caches (which apps recreate) are deleted directly. Files used in the last 24 hours are kept.
-- Windows, `Program Files`, `ProgramData`, `AppData`, hidden files and system files are never listed, and the Rust side refuses them even if asked.
+- Windows, `Program Files`, `ProgramData`, `AppData`, hidden files and system files are never listed, and the Rust side refuses them even if asked. On Linux the same goes for `/usr`, `/etc`, `/var`, `/opt` and the other system folders, `~/snap`, and every hidden file or folder (`~/.config`, `~/.local`…).
 - OneDrive "online-only" files are skipped, so a scan never downloads them.
 - Duplicates always keep at least one copy.
 - A build folder is only listed when its project file sits next to it (`package.json`, `Cargo.toml`, `build.gradle`, `*.csproj`…). Folders inside installed tools (`.vscode`, `.cache`, Python packages, browser profiles) are never listed. Build folders are deleted directly, since the Recycle Bin can't hold hundreds of thousands of small files; the project's tools rebuild them.
@@ -28,7 +40,7 @@ Built with Tauri 2 (Rust backend) and React + TypeScript + Tailwind (interface).
 
 ## Run it
 
-Run these commands inside the `desktop/` folder. Requires Node.js, Rust, and the Microsoft C++ Build Tools.
+Run these commands inside the `desktop/` folder. Requires Node.js, Rust, and the Microsoft C++ Build Tools on Windows. On Linux, install WebKitGTK and friends first (Ubuntu: `sudo apt install libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf`).
 
 ```powershell
 npm install

@@ -40,7 +40,7 @@ const MIN_DEV_FOLDER_SIZE: u64 = 1024 * 1024;
 const KEEP_EMPTY: &[&str] = &[
     "desktop", "documents", "downloads", "music", "pictures", "videos", "favorites", "links",
     "contacts", "searches", "saved games", "3d objects", "onedrive", "camera roll", "saved pictures",
-    "screenshots", "templates", "start menu", "startup",
+    "screenshots", "templates", "start menu", "startup", "public",
 ];
 
 #[derive(Serialize, Clone, Debug)]
@@ -226,7 +226,15 @@ fn may_remove_empty(path: &Path) -> bool {
     // (apps create those), or anything in OneDrive.
     let lower = path.to_string_lossy().to_lowercase().replace('/', "\\");
     let depth = lower.trim_start_matches("\\\\?\\").split('\\').filter(|s| !s.is_empty()).count();
-    if depth <= 2 || (lower.contains("\\users\\") && depth <= 4) || lower.contains("\\onedrive") {
+    // On Linux that's `/home/<user>/<folder>`, and `/media/<user>/<drive>`.
+    let unix_top = if lower.starts_with("\\run\\media\\") {
+        4
+    } else if lower.starts_with("\\home\\") || lower.starts_with("\\media\\") {
+        3
+    } else {
+        0
+    };
+    if depth <= 2 || (lower.contains("\\users\\") && depth <= 4) || depth <= unix_top || lower.contains("\\onedrive") {
         return false;
     }
     let Ok(meta) = std::fs::symlink_metadata(path) else { return false };
@@ -268,7 +276,7 @@ pub struct RemoveResult {
     pub removed_paths: Vec<String>,
 }
 
-fn tree_size(dir: &Path) -> (u64, u64) {
+pub(crate) fn tree_size(dir: &Path) -> (u64, u64) {
     let (mut size, mut files) = (0, 0);
     let mut stack = vec![dir.to_path_buf()];
     while let Some(d) = stack.pop() {
@@ -355,7 +363,8 @@ mod tests {
         fn new(name: &str) -> Self {
             // Not the system temp folder (under AppData, protected) nor `target`
             // (a build folder name), so the safety rules see a normal user folder.
-            let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("test-tmp").join(format!("{name}-{}", std::process::id()));
+            // desktop/test-tmp, written without `..`: Linux safety rules refuse such paths.
+            let p = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().join("test-tmp").join(format!("{name}-{}", std::process::id()));
             let p = std::path::absolute(&p).unwrap();
             let _ = fs::remove_dir_all(&p);
             fs::create_dir_all(&p).unwrap();
