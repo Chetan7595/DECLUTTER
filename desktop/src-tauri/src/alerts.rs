@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 /// The Start menu shortcut made by the installer carries this ID; notifications
 /// sent with it show Declutter's name and icon, and clicking one opens the app.
 pub const APP_ID: &str = "app.declutter.desktop";
+#[cfg(windows)]
 const TASK_NAME: &str = "Declutter storage check";
 const REPEAT_SECS: i64 = 3 * 86_400;
 
@@ -424,7 +425,7 @@ mod tests {
 
     #[test]
     fn settings_round_trip_and_tolerate_missing_fields() {
-        let dir = std::path::absolute(Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("test-tmp").join("alerts")).unwrap();
+        let dir = std::path::absolute(Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().join("test-tmp").join("alerts")).unwrap();
         let s = AlertSettings { low_storage: true, threshold_percent: 15, last_alert_at: 42 };
         save(&dir, &s).unwrap();
         assert_eq!(load(&dir), s);

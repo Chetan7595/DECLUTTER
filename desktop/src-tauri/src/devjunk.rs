@@ -363,7 +363,8 @@ mod tests {
         fn new(name: &str) -> Self {
             // Not the system temp folder (under AppData, protected) nor `target`
             // (a build folder name), so the safety rules see a normal user folder.
-            let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("test-tmp").join(format!("{name}-{}", std::process::id()));
+            // desktop/test-tmp, written without `..`: Linux safety rules refuse such paths.
+            let p = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().join("test-tmp").join(format!("{name}-{}", std::process::id()));
             let p = std::path::absolute(&p).unwrap();
             let _ = fs::remove_dir_all(&p);
             fs::create_dir_all(&p).unwrap();
