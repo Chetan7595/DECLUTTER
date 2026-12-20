@@ -91,7 +91,8 @@ Each app has its own README with build steps and its own `.gitignore`.
 
 ## CI and releases
 
-- **Android CI**, **Windows CI** and **Linux CI** run the tests on every pull request that touches that app. Linux CI also builds the `.deb` and AppImage.
+- **Android CI**, **Windows CI** and **Linux CI** run on every pull request and test the app it touches; for an app that wasn't changed, the tests are skipped. Linux CI also builds the `.deb` and AppImage.
+- `main` only accepts pull requests whose **Android tests**, **Windows tests**, **Linux tests** and **CodeQL** checks pass.
 - **Release:** bump the version in both apps, merge, then push a tag such as `v0.4.0`. GitHub builds the signed APK, the Windows installer and the Linux packages, checks the APK signature, and publishes the release.
   - Release notes come from `docs/releases/v0.4.0.md` if that file exists. Otherwise they are written from the merged pull requests.
   - A tag with a suffix, such as `v0.4.0-rc.1`, becomes a pre-release.
