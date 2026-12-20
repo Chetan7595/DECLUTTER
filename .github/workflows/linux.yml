@@ -85,9 +85,13 @@ jobs:
           sleep 15
           xdotool search --sync --name Declutter windowmove 0 0
           shot() { sleep "$2"; import -window root "../shots/$1.png"; }
+          df -hT -x tmpfs -x squashfs -x overlay
           shot 1-home 2
-          xdotool mousemove 110 222 click 1; shot 2-junk 10
-          xdotool mousemove 110 520 click 1; shot 3-settings 3
+          # Scan / (the button under "Start with a scan"), then look around.
+          xdotool mousemove 765 732 click 1; shot 2-scanning 5; shot 3-scanned 120
+          xdotool mousemove 110 260 click 1; shot 4-files 4
+          xdotool mousemove 110 218 click 1; shot 5-junk 10
+          xdotool mousemove 110 470 click 1; shot 6-settings 3
           pgrep -x declutter > /dev/null || { echo "::error::Declutter quit"; cat ../shots/app.log; exit 1; }
           pkill -x declutter || true
           cat ../shots/app.log
