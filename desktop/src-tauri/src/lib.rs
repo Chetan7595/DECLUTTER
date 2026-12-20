@@ -136,7 +136,8 @@ fn drive_label(name: &str, mount: &str) -> String {
 
 #[tauri::command]
 fn get_drives() -> Vec<Drive> {
-    let disks = sysinfo::Disks::new_with_refreshed_list();
+    // The OS can refuse the disk list; Home then shows no drives instead of failing.
+    let Ok(disks) = sysinfo::Disks::new_with_refreshed_list() else { return Vec::new() };
     let drives: Vec<Drive> = alerts::user_disks(&disks)
         .into_iter()
         .map(|d| Drive {

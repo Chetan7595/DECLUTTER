@@ -106,8 +106,8 @@ function DriveChart({ mount, rows, color }: { mount: string; rows: Record<string
               tickFormatter={(v: number) => `${v.toFixed(0)} GB`}
             />
             <Tooltip
-              labelFormatter={(d: number) => label(d)}
-              formatter={(v: number) => [bytes(v * GB), "Free"]}
+              labelFormatter={(d) => label(Number(d))}
+              formatter={(v) => [bytes(Number(v) * GB), "Free"]}
               contentStyle={{ background: "rgb(var(--card))", border: "1px solid rgb(var(--line))", borderRadius: 10, color: "rgb(var(--ink))" }}
             />
             <Area type="monotone" dataKey={mount} stroke={color} strokeWidth={2.5} fill={`url(#${id})`} connectNulls dot={false} />

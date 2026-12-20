@@ -150,7 +150,7 @@ export default function Home({ go }: { go: (p: Page) => void }) {
                         ))}
                       </Pie>
                       <Tooltip
-                        formatter={(v: number) => bytes(v)}
+                        formatter={(v) => bytes(Number(v))}
                         contentStyle={{ background: "rgb(var(--card))", border: "1px solid rgb(var(--line))", borderRadius: 10, color: "rgb(var(--ink))" }}
                         itemStyle={{ color: "rgb(var(--ink))" }}
                       />
