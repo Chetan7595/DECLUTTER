@@ -584,7 +584,7 @@ dependencies = [
  "tauri-winrt-notification",
  "trash",
  "ureq",
- "windows-sys 0.59.0",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
