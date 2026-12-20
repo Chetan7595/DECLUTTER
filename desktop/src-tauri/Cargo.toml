@@ -23,7 +23,7 @@ dirs = "5"
 # Connect to a phone: HTTPS pinned to the phone's own certificate, and finding it on the network.
 ureq = { version = "2.12", default-features = false, features = ["tls", "json"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
-sha2 = "0.10"
+sha2 = "0.11"
 base64 = "0.22"
 mdns-sd = "0.13"
 
